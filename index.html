@@ -955,6 +955,39 @@ function loadScript(src) {
   });
 }
 
+/* 识别引擎：缓存复用 + 兼容两种 Worker 加载方式 */
+let ocrWorkerPromise = null;
+
+function getOcrWorker() {
+  if (!ocrWorkerPromise) {
+    ocrWorkerPromise = (async () => {
+      const opts = {
+        workerPath: 'worker.min.js',
+        corePath: '.',
+        langPath: '.',
+        gzip: true,
+        logger: p => {
+          if (p.status === 'recognizing text') {
+            const el = document.getElementById('imp-status');
+            if (el) el.textContent = '识别中… ' + Math.round(p.progress * 100) + '%';
+          }
+        }
+      };
+      try {
+        // 先用普通脚本方式启动 Worker（兼容性更好）
+        return await Tesseract.createWorker('chi_sim', 1, Object.assign({}, opts, { workerBlobURL: false }));
+      } catch (e) {
+        // 不行再用 blob 方式
+        return await Tesseract.createWorker('chi_sim', 1, Object.assign({}, opts, { workerBlobURL: true }));
+      }
+    })().catch(e => {
+      ocrWorkerPromise = null;
+      throw e;
+    });
+  }
+  return ocrWorkerPromise;
+}
+
 async function runOcr(source) {
   const status = document.getElementById('imp-status');
   const stall = setTimeout(() => {
@@ -963,24 +996,19 @@ async function runOcr(source) {
   }, 30000);
   try {
     if (!window.Tesseract) {
-      status.textContent = '正在加载识别组件（首次较慢）…';
-      toast('正在加载识别组件…');
-      await loadScript('tesseract.min.js');
-    }
-    status.textContent = '正在识别…';
-    const worker = await Tesseract.createWorker('chi_sim', 1, {
-      workerPath: 'worker.min.js',
-      corePath: '.',
-      langPath: '.',
-      gzip: true,
-      logger: p => {
-        if (p.status === 'recognizing text') {
-          status.textContent = '识别中… ' + Math.round(p.progress * 100) + '%';
-        }
+      status.textContent = '正在下载识别组件…';
+      toast('正在下载识别组件…');
+      try {
+        await loadScript('tesseract.min.js');
+      } catch (e) {
+        throw new Error('识别组件脚本下载失败');
       }
-    });
+      if (!window.Tesseract) throw new Error('识别组件下载后未能初始化');
+    }
+    status.textContent = '正在启动识别引擎…（首次约10秒）';
+    const worker = await getOcrWorker();
+    status.textContent = '正在识别…';
     const { data: { text } } = await worker.recognize(source);
-    await worker.terminate();
     clearTimeout(stall);
     // 只提取姓名和班级，直接进确认列表
     const parsed = parseRoster(text);
@@ -1001,8 +1029,10 @@ async function runOcr(source) {
     }
   } catch (e) {
     clearTimeout(stall);
-    status.innerHTML = '识别组件未能加载。可改用：<b>微信里长按截图 → 提取文字 → 全选复制 → 粘贴到上方文本框</b>，再点「解析名单」';
-    toast('识别组件未能加载，可改用微信「提取文字」');
+    const detail = e && e.message ? e.message : String(e);
+    ocrWorkerPromise = null;
+    status.innerHTML = '识别失败（' + detail + '）。可改用：<b>微信长按截图 → 提取文字 → 全选复制 → 粘贴到上方文本框</b>，再点「解析名单」';
+    toast('识别失败：' + detail);
   }
 }
 
