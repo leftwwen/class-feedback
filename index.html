@@ -615,6 +615,7 @@ function confirmDeleteAllStudents() {
 
 /* ---------- 批量导入 ---------- */
 function openImport() {
+  prewarmOCR();
   showModal(`
     <h3>批量导入名单</h3>
     <div style="background:#EFF6FF;border-radius:10px;padding:12px 14px;margin:4px 0;font-size:14px;line-height:1.8;color:#1E3A8A">
@@ -984,7 +985,15 @@ async function getPaddleOCR() {
   return paddleOCRInst;
 }
 
-async function runOcr(source) {
+/* 预热：提前在后台加载引擎，识别时 5 秒内出结果 */
+function prewarmOCR() {
+  if (paddleOCRInst) return;
+  getPaddleOCR().then(() => {
+    try { localStorage.setItem('fb_ocr_used', '1'); } catch (e) {}
+  }).catch(() => {});
+}
+
+async function runOcr(source, _retry) {
   const status = document.getElementById('imp-status');
   const stall = setTimeout(() => {
     status.textContent = '识别较慢… 若长时间没反应，请改用微信「提取文字」后粘贴';
@@ -1000,7 +1009,7 @@ async function runOcr(source) {
     clearTimeout(stall);
     const items = ((result && result.items) || []).slice().sort((a, b) =>
       ((a.poly && a.poly[0] && a.poly[0].y) || 0) - ((b.poly && b.poly[0] && b.poly[0].y) || 0));
-    const text = items.map(i => i.text).join('\n');
+    const text = items.map(i => i.text).join(String.fromCharCode(10));
     const parsed = parseRoster(text);
     const blocks = items.length;
     if (parsed.length) {
@@ -1014,6 +1023,13 @@ async function runOcr(source) {
         document.getElementById('imp-text').value = text.trim();
         status.textContent = msg + '｜识别原文已放入文本框，请发给开发排查';
       }
+    } else if (!text.trim() && !_retry) {
+      // 空结果多为网络/模型没加载好，自动重试一次
+      clearTimeout(stall);
+      status.textContent = '没识别到内容，3秒后自动重试…';
+      toast('没识别到内容，3秒后自动重试…');
+      paddleOCRInst = null;
+      setTimeout(() => runOcr(source, true), 3000);
     } else {
       document.getElementById('imp-text').value = text.trim();
       const msg = text.trim()
@@ -1024,6 +1040,13 @@ async function runOcr(source) {
     }
   } catch (e) {
     clearTimeout(stall);
+    if (!_retry) {
+      status.textContent = '加载/识别失败，3秒后自动重试…';
+      toast('网络波动，3秒后自动重试…');
+      paddleOCRInst = null;
+      setTimeout(() => runOcr(source, true), 3000);
+      return;
+    }
     const detail = e && e.message ? e.message : String(e);
     paddleOCRInst = null;
     status.innerHTML = '识别失败（' + detail + '）。可改用：<b>微信长按截图 → 提取文字 → 全选复制 → 粘贴到上方文本框</b>，再点「解析名单」';
@@ -1275,6 +1298,10 @@ function renderAll() {
   renderHistory();
 }
 renderAll();
+// 用过识别功能的用户，启动后自动预热引擎
+setTimeout(() => {
+  try { if (localStorage.getItem('fb_ocr_used')) prewarmOCR(); } catch (e) {}
+}, 3000);
 </script>
 </body>
 </html>

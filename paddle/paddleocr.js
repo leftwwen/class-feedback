@@ -18,12 +18,16 @@ var __esm = (fn, res, err) => function __init() {
     throw err = [e], e;
   }
 };
-var __commonJS = (cb, mod) => function __require2() {
+var __commonJS = (cb, mod2) => function __require2() {
   try {
-    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+    return mod2 || (0, cb[__getOwnPropNames(cb)[0]])((mod2 = { exports: {} }).exports, mod2), mod2.exports;
   } catch (e) {
-    throw mod = 0, e;
+    throw mod2 = 0, e;
   }
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
@@ -33,14 +37,13 @@ var __copyProps = (to, from, except, desc) => {
   }
   return to;
 };
-var __reExport = (target, mod, secondTarget) => (__copyProps(target, mod, "default"), secondTarget && __copyProps(secondTarget, mod, "default"));
-var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+var __toESM = (mod2, isNodeMode, target) => (target = mod2 != null ? __create(__getProtoOf(mod2)) : {}, __copyProps(
   // If the importer is in node compatibility mode or this is not an ESM
   // file that has been converted to a CommonJS file using a Babel-
   // compatible transform (i.e. "__esModule" has not been set), then set
   // "default" to the CommonJS "module.exports" for node compatibility.
-  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
-  mod
+  isNodeMode || !mod2 || !mod2.__esModule ? __defProp(target, "default", { value: mod2, enumerable: true }) : target,
+  mod2
 ));
 
 // node_modules/clipper-lib/clipper.js
@@ -11311,13 +11314,13 @@ var require_opencv = __commonJS({
           var ENV = {};
           function _emscripten_get_environ() {
             if (!_emscripten_get_environ.strings) {
-              var env = { "USER": "web_user", "LOGNAME": "web_user", "PATH": "/", "PWD": "/", "HOME": "/home/web_user", "LANG": (typeof navigator === "object" && navigator.languages && navigator.languages[0] || "C").replace("-", "_") + ".UTF-8", "_": thisProgram };
+              var env2 = { "USER": "web_user", "LOGNAME": "web_user", "PATH": "/", "PWD": "/", "HOME": "/home/web_user", "LANG": (typeof navigator === "object" && navigator.languages && navigator.languages[0] || "C").replace("-", "_") + ".UTF-8", "_": thisProgram };
               for (var x in ENV) {
-                env[x] = ENV[x];
+                env2[x] = ENV[x];
               }
               var strings = [];
-              for (var x in env) {
-                strings.push(x + "=" + env[x]);
+              for (var x in env2) {
+                strings.push(x + "=" + env2[x]);
               }
               _emscripten_get_environ.strings = strings;
             }
@@ -13228,10 +13231,37 @@ var require_opencv = __commonJS({
 
 // shim.mjs
 var shim_exports = {};
-import * as ort_all_min_star from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.3/dist/ort.all.min.mjs";
+__export(shim_exports, {
+  InferenceSession: () => InferenceSession,
+  Tensor: () => Tensor,
+  default: () => shim_default,
+  env: () => env,
+  meta: () => meta
+});
+var urls, mod, lastErr, InferenceSession, Tensor, env, meta, shim_default;
 var init_shim = __esm({
-  "shim.mjs"() {
-    __reExport(shim_exports, ort_all_min_star);
+  async "shim.mjs"() {
+    urls = [
+      "https://registry.npmmirror.com/onnxruntime-web/1.24.3/files/dist/ort.all.min.mjs",
+      "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.3/dist/ort.all.min.mjs",
+      "https://unpkg.com/onnxruntime-web@1.24.3/dist/ort.all.min.mjs"
+    ];
+    mod = null;
+    lastErr = null;
+    for (const u of urls) {
+      try {
+        mod = await import(u);
+        break;
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    if (!mod) throw lastErr;
+    InferenceSession = mod.InferenceSession;
+    Tensor = mod.Tensor;
+    env = mod.env;
+    meta = mod.meta || {};
+    shim_default = mod;
   }
 });
 
@@ -16234,7 +16264,7 @@ async function loadOrtModule() {
   if (ortModulePromise) {
     return ortModulePromise;
   }
-  ortModulePromise = Promise.resolve().then(() => (init_shim(), shim_exports));
+  ortModulePromise = init_shim().then(() => shim_exports);
   return ortModulePromise;
 }
 async function detectWebGpuAvailability() {
@@ -16309,7 +16339,7 @@ async function initOrtRuntime(ortOptions = {}) {
   };
 }
 async function createSession(ort, modelBytes, providerCandidates) {
-  let lastErr = null;
+  let lastErr2 = null;
   for (const executionProviders of providerCandidates) {
     try {
       const session = await ort.InferenceSession.create(modelBytes, {
@@ -16318,10 +16348,10 @@ async function createSession(ort, modelBytes, providerCandidates) {
       });
       return { session, provider: executionProviders[0] };
     } catch (err) {
-      lastErr = err;
+      lastErr2 = err;
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error("Failed to create ONNX session.");
+  throw lastErr2 instanceof Error ? lastErr2 : new Error("Failed to create ONNX session.");
 }
 async function releaseSessions(...sessions) {
   await Promise.all(
@@ -16872,7 +16902,7 @@ function postprocess$1(context, fullOutput, preps, params) {
   }
   return items;
 }
-function decodeDetOutput(context, detOutput, meta, detThresh, boxThresh, unclipRatio) {
+function decodeDetOutput(context, detOutput, meta2, detThresh, boxThresh, unclipRatio) {
   const { cv, config } = context;
   const { data, h, w } = getDetMap(detOutput);
   const pred = cv.matFromArray(h, w, cv.CV_32FC1, data);
@@ -16917,8 +16947,8 @@ function decodeDetOutput(context, detOutput, meta, detThresh, boxThresh, unclipR
       continue;
     }
     const poly = miniUnclip.box.map((point) => [
-      clamp(Math.round(point[0] * meta.srcW / Math.max(1, w)), 0, meta.srcW),
-      clamp(Math.round(point[1] * meta.srcH / Math.max(1, h)), 0, meta.srcH)
+      clamp(Math.round(point[0] * meta2.srcW / Math.max(1, w)), 0, meta2.srcW),
+      clamp(Math.round(point[1] * meta2.srcH / Math.max(1, h)), 0, meta2.srcH)
     ]);
     boxes.push({ poly, score });
     contour.delete();
@@ -17195,12 +17225,12 @@ async function getOpenCv() {
   if (import_opencv_js.default instanceof Promise) {
     cv = await import_opencv_js.default;
   } else {
-    const mod = import_opencv_js.default;
-    if (mod.Mat) {
+    const mod2 = import_opencv_js.default;
+    if (mod2.Mat) {
       cv = import_opencv_js.default;
     } else {
       await new Promise((resolve) => {
-        mod.onRuntimeInitialized = () => {
+        mod2.onRuntimeInitialized = () => {
           resolve();
         };
       });
