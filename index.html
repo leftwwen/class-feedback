@@ -947,7 +947,7 @@ function ocrCrop() {
       ctx2.drawImage(c, 0, 0, src.width, src.height);
     }
     toast('开始识别选中区域…（首次需加载引擎，约10秒）');
-    runOcr(src);
+    runOcr(src, true);
   } catch (e) {
     toast('识别出错：' + (e && e.message ? e.message : e));
   }
@@ -967,6 +967,68 @@ function loadScript(src) {
     s.onerror = reject;
     document.head.appendChild(s);
   });
+}
+
+/* 名单列按"行"切分后逐行识别——单行识别比整块识别准得多 */
+function segmentRows(canvas) {
+  const w = canvas.width, h = canvas.height;
+  const d = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const ink = new Array(h).fill(0);
+  for (let y = 0; y < h; y++) {
+    let cnt = 0;
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] < 140) cnt++;
+    }
+    ink[y] = cnt;
+  }
+  const bands = [];
+  let start = -1;
+  for (let y = 0; y < h; y++) {
+    const isInk = ink[y] > Math.max(2, w * 0.015);
+    if (isInk && start < 0) start = y;
+    if (start >= 0 && (!isInk || y === h - 1)) {
+      const end = isInk ? y : y - 1;
+      if (end - start >= 4) bands.push([start, end]);
+      start = -1;
+    }
+  }
+  // 合并距离近的片段（名字笔画间的空隙）
+  const merged = [];
+  for (const b of bands) {
+    if (merged.length && b[0] - merged[merged.length - 1][1] < 10) {
+      merged[merged.length - 1][1] = b[1];
+    } else {
+      merged.push([b[0], b[1]]);
+    }
+  }
+  // 丢掉纯表格横线（太薄）和整行实线（墨色占比过高）
+  return merged.filter(([a, b]) => {
+    const hh = b - a + 1;
+    if (hh < 8) return false;
+    let total = 0;
+    for (let y = a; y <= b; y++) total += ink[y];
+    return total <= hh * w * 0.92;
+  });
+}
+
+async function ocrBands(canvas, worker, status) {
+  const bands = segmentRows(canvas);
+  if (!bands.length) return null;
+  const texts = [];
+  for (let i = 0; i < bands.length; i++) {
+    const [a, b] = bands[i];
+    const hh = b - a + 1;
+    const c = document.createElement('canvas');
+    c.width = canvas.width;
+    c.height = hh;
+    c.getContext('2d').drawImage(canvas, 0, a, canvas.width, hh, 0, 0, canvas.width, hh);
+    if (status) status.textContent = '识别中… ' + (i + 1) + '/' + bands.length + ' 行';
+    await worker.setParameters({ tessedit_pageseg_mode: '7' });
+    const { data: { text } } = await worker.recognize(c);
+    if (text.trim()) texts.push(text.trim());
+  }
+  return texts.join('\n');
 }
 
 /* 识别引擎：缓存复用 + 兼容两种 Worker 加载方式 */
@@ -1002,7 +1064,7 @@ function getOcrWorker() {
   return ocrWorkerPromise;
 }
 
-async function runOcr(source) {
+async function runOcr(source, segmented) {
   const status = document.getElementById('imp-status');
   const stall = setTimeout(() => {
     status.textContent = '识别较慢… 若长时间没反应，请改用微信「提取文字」后粘贴';
@@ -1021,13 +1083,20 @@ async function runOcr(source) {
     }
     status.textContent = '正在启动识别引擎…（首次约10秒）';
     const worker = await getOcrWorker();
-    // 框选区域按"整块文本"识别（名单列这种规整文本更准），整图用自动模式
-    try {
-      await worker.setParameters({ tessedit_pageseg_mode: source === ocrImg ? '3' : '6' });
-    } catch (e) {
+    let text;
+    if (segmented) {
+      // 名单列：按行切分、逐行识别（单行模式最准）
+      text = await ocrBands(source, worker, status);
+      if (text == null) {
+        await worker.setParameters({ tessedit_pageseg_mode: '6' });
+        const r = await worker.recognize(source);
+        text = r.data.text;
+      }
+    } else {
+      await worker.setParameters({ tessedit_pageseg_mode: '3' });
+      const r = await worker.recognize(source);
+      text = r.data.text;
     }
-    status.textContent = '正在识别…';
-    const { data: { text } } = await worker.recognize(source);
     clearTimeout(stall);
     // 只提取姓名和班级，直接进确认列表
     const parsed = parseRoster(text);
