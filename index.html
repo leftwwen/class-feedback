@@ -641,6 +641,7 @@ function openImport() {
         <button class="btn btn-primary" onclick="ocrCrop()">识别选中区域</button>
         <button class="btn btn-second" onclick="ocrWhole()">识别整图</button>
       </div>
+      <div id="imp-crop-status" class="hint" style="margin:6px 2px 0;min-height:18px"></div>
     </div>
     <div id="imp-review" style="display:none">
       <div class="cat">识别结果（勾选后可批量删除）</div>
@@ -943,7 +944,7 @@ function ocrCrop() {
     c.height = Math.max(2, Math.round(cropSel.h * f));
     c.getContext('2d').drawImage(ocrImg,
       cropSel.x * f, cropSel.y * f, c.width, c.height, 0, 0, c.width, c.height);
-    toast('开始识别选中区域…（首次需下载模型，约15秒）');
+    setCropButtons(true);
     runOcr(c);
   } catch (e) {
     toast('识别出错：' + (e && e.message ? e.message : e));
@@ -952,12 +953,20 @@ function ocrCrop() {
 
 function ocrWhole() {
   if (!ocrImg) return toast('请先点「识别图片」选图');
-  toast('开始识别整图…（首次需下载模型，约15秒）');
+  setCropButtons(true);
   runOcr(ocrImg);
 }
 
 /* 专业中文识别引擎（PaddleOCR），首次使用自动下载模型 */
 let paddleOCRInst = null;
+let paddleOCRPending = null;
+
+function ocrStatus(msg) {
+  const a = document.getElementById('imp-status');
+  if (a) a.textContent = msg;
+  const b = document.getElementById('imp-crop-status');
+  if (b) b.textContent = msg;
+}
 
 function sourceToBlob(source) {
   return new Promise(resolve => {
@@ -972,17 +981,34 @@ function sourceToBlob(source) {
   });
 }
 
-async function getPaddleOCR() {
-  if (!paddleOCRInst) {
-    const mod = await import('./paddle/paddleocr.js');
-    paddleOCRInst = await mod.PaddleOCR.create({
-      lang: 'ch',
-      ocrVersion: 'PP-OCRv5',
-      worker: false,
-      ortOptions: { backend: 'wasm' }   // 强制稳定推理，避开个别浏览器 WebGPU 的错误结果
+function getPaddleOCR() {
+  if (paddleOCRInst) return Promise.resolve(paddleOCRInst);
+  if (!paddleOCRPending) {
+    paddleOCRPending = (async () => {
+      const mod = await import('./paddle/paddleocr.js');
+      paddleOCRInst = await mod.PaddleOCR.create({
+        lang: 'ch',
+        ocrVersion: 'PP-OCRv5',
+        worker: false,
+        ortOptions: { backend: 'wasm' }
+      });
+      return paddleOCRInst;
+    })().catch(e => {
+      paddleOCRPending = null;
+      throw e;
     });
   }
-  return paddleOCRInst;
+  return paddleOCRPending;
+}
+
+function setCropButtons(busy) {
+  ['重新框选', '识别选中区域', '识别整图'].forEach(() => {});
+  const area = document.getElementById('imp-crop-area');
+  if (!area) return;
+  area.querySelectorAll('button').forEach(b => {
+    b.disabled = busy;
+    b.style.opacity = busy ? 0.55 : 1;
+  });
 }
 
 /* 预热：提前在后台加载引擎，识别时 5 秒内出结果 */
@@ -996,14 +1022,14 @@ function prewarmOCR() {
 async function runOcr(source, _retry) {
   const status = document.getElementById('imp-status');
   const stall = setTimeout(() => {
-    status.textContent = '识别较慢… 若长时间没反应，请改用微信「提取文字」后粘贴';
+    ocrStatus('识别较慢… 若长时间没反应，请改用微信「提取文字」后粘贴');
     toast('识别较慢，若卡住可改用微信「提取文字」');
   }, 45000);
   try {
-    status.textContent = '正在加载专业识别引擎（首次需下载模型，约15秒）…';
+    ocrStatus('正在加载专业识别引擎…（首次需下载模型，约15秒）');
     toast('正在加载专业识别引擎…');
     const ocr = await getPaddleOCR();
-    status.textContent = '正在识别…';
+    ocrStatus('正在识别…');
     const blob = await sourceToBlob(source);
     const [result] = await ocr.predict(blob);
     clearTimeout(stall);
@@ -1017,7 +1043,7 @@ async function runOcr(source, _retry) {
       renderImportRows();
       document.getElementById('imp-review').style.display = '';
       const msg = '识别出 ' + importRows.length + ' 人（检测到 ' + blocks + ' 个文本块），请核对后确认导入';
-      status.textContent = msg;
+      ocrStatus(msg);
       toast(msg);
       if (parsed.length <= 2) {
         document.getElementById('imp-text').value = text.trim();
@@ -1026,7 +1052,7 @@ async function runOcr(source, _retry) {
     } else if (!text.trim() && !_retry) {
       // 空结果多为网络/模型没加载好，自动重试一次
       clearTimeout(stall);
-      status.textContent = '没识别到内容，3秒后自动重试…';
+      ocrStatus('没识别到内容，3秒后自动重试…');
       toast('没识别到内容，3秒后自动重试…');
       paddleOCRInst = null;
       setTimeout(() => runOcr(source, true), 3000);
@@ -1035,13 +1061,15 @@ async function runOcr(source, _retry) {
       const msg = text.trim()
         ? '识别到文字但没提取出姓名（共 ' + text.trim().length + ' 字），原文已放入文本框，可手动修改后点「解析名单」'
         : '框内没有识别到任何文字：请把框拉大些包住文字，或点「识别整图」试试';
-      status.textContent = msg;
+      ocrStatus(msg);
       toast(msg);
     }
+    setCropButtons(false);
   } catch (e) {
     clearTimeout(stall);
+    setCropButtons(false);
     if (!_retry) {
-      status.textContent = '加载/识别失败，3秒后自动重试…';
+      ocrStatus('加载/识别失败，3秒后自动重试…');
       toast('网络波动，3秒后自动重试…');
       paddleOCRInst = null;
       setTimeout(() => runOcr(source, true), 3000);
