@@ -617,12 +617,19 @@ function confirmDeleteAllStudents() {
 function openImport() {
   showModal(`
     <h3>批量导入名单</h3>
-    <div class="hint" style="margin-top:0">两种方式：① 直接粘贴名单文字　② 点「识别图片」选名单截图（自动只提取姓名和班级，其余文字忽略）<br>识别结果会先让你检查修改，点「确认导入」才真正导入</div>
-    <textarea id="imp-text" placeholder="粘贴名单文字，例如：&#10;刘传 三年级&#10;张三 三年级&#10;李四、王五、赵六" style="min-height:110px"></textarea>
+    <div style="background:#EFF6FF;border-radius:10px;padding:12px 14px;margin:4px 0;font-size:14px;line-height:1.8;color:#1E3A8A">
+      💡 <b>最准的取字方法（推荐）</b><br>
+      ① 打开截图，点右下角<b>「文本」图标</b>（或微信长按图 → 提取文字）<br>
+      ② 在图上<b>直接选取姓名</b> → 拷贝<br>
+      ③ 粘贴到下面 → 点「解析名单」
+    </div>
+    <div class="hint" style="margin-top:0">识别结果会先让你检查修改，点「确认导入」才真正导入</div>
+    <textarea id="imp-text" placeholder="把提取/复制的名单文字粘贴到这里&#10;例如：&#10;刘传 三年级&#10;张三 三年级&#10;李四、王五、赵六" style="min-height:110px"></textarea>
     <div class="btn-row">
-      <button class="btn btn-second" onclick="document.getElementById('imp-file').click()">📷 识别图片</button>
+      <button class="btn btn-second" onclick="document.getElementById('imp-file').click()">📷 识别图片（专业引擎）</button>
       <button class="btn btn-primary" onclick="parseAndShow()">解析名单</button>
     </div>
+    <div class="hint">「识别图片」内置专业中文识别引擎，框住要识别的部分即可；首次使用需下载模型</div>
     <input type="file" id="imp-file" accept="image/*" style="display:none">
     <div id="imp-status" class="hint"></div>
     <div id="imp-crop-area" style="display:none">
@@ -935,8 +942,8 @@ function ocrCrop() {
     c.height = Math.max(2, Math.round(cropSel.h * f));
     c.getContext('2d').drawImage(ocrImg,
       cropSel.x * f, cropSel.y * f, c.width, c.height, 0, 0, c.width, c.height);
-    toast('开始识别选中区域…（首次需加载引擎，约10秒）');
-    runOcr(c, true);
+    toast('开始识别选中区域…（首次需下载模型，约15秒）');
+    runOcr(c);
   } catch (e) {
     toast('识别出错：' + (e && e.message ? e.message : e));
   }
@@ -944,185 +951,55 @@ function ocrCrop() {
 
 function ocrWhole() {
   if (!ocrImg) return toast('请先点「识别图片」选图');
-  toast('开始识别整图…（首次需加载引擎，约10秒）');
+  toast('开始识别整图…（首次需下载模型，约15秒）');
   runOcr(ocrImg);
 }
 
-function loadScript(src) {
-  return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = src;
-    s.onload = resolve;
-    s.onerror = reject;
-    document.head.appendChild(s);
+/* 专业中文识别引擎（PaddleOCR），首次使用自动下载模型 */
+let paddleOCRInst = null;
+
+function sourceToBlob(source) {
+  return new Promise(resolve => {
+    let canvas = source;
+    if (!(source instanceof HTMLCanvasElement)) {
+      canvas = document.createElement('canvas');
+      canvas.width = source.naturalWidth || source.width;
+      canvas.height = source.naturalHeight || source.height;
+      canvas.getContext('2d').drawImage(source, 0, 0);
+    }
+    canvas.toBlob(resolve, 'image/png');
   });
 }
 
-/* 名单列按"行"切分后逐行识别——单行识别比整块识别准得多 */
-function segmentRows(canvas) {
-  const w = canvas.width, h = canvas.height;
-  const d = canvas.getContext('2d').getImageData(0, 0, w, h).data;
-  const isDark = (x, y) => {
-    const i = (y * w + x) * 4;
-    return 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] < 150;
-  };
-  // 关键特征：表格线 = 整行几乎连续的暗段；文字 = 一小段一小段
-  const lineLike = new Array(h).fill(false);
-  const inkCnt = new Array(h).fill(0);
-  for (let y = 0; y < h; y++) {
-    let run = 0, best = 0, cnt = 0;
-    for (let x = 0; x < w; x++) {
-      if (isDark(x, y)) {
-        cnt++;
-        run++;
-        if (run > best) best = run;
-      } else {
-        run = 0;
-      }
-    }
-    inkCnt[y] = cnt;
-    lineLike[y] = best >= w * 0.85;
-  }
-
-  // 1) 表格模式：横线之间就是一行名字
-  const lines = [];
-  for (let y = 0; y < h; y++) {
-    if (!lineLike[y]) continue;
-    if (lines.length && y - lines[lines.length - 1][1] <= 6) lines[lines.length - 1][1] = y;
-    else lines.push([y, y]);
-  }
-  if (lines.length >= 2) {
-    const rows = [];
-    for (let i = 0; i < lines.length - 1; i++) {
-      const a = lines[i][1] + 2, b = lines[i + 1][0] - 2;
-      if (b - a >= 8) rows.push([a, b]);
-    }
-    if (rows.length) return rows;
-  }
-
-  // 2) 无表格线：按墨迹分段（自由名单）
-  const bands = [];
-  let start = -1;
-  for (let y = 0; y < h; y++) {
-    const isInk = inkCnt[y] > Math.max(2, w * 0.015);
-    if (isInk && start < 0) start = y;
-    if (start >= 0 && (!isInk || y === h - 1)) {
-      const end = isInk ? y : y - 1;
-      if (end - start >= 4) bands.push([start, end]);
-      start = -1;
-    }
-  }
-  const merged = [];
-  for (const b of bands) {
-    if (merged.length && b[0] - merged[merged.length - 1][1] < 6) {
-      merged[merged.length - 1][1] = b[1];
-    } else {
-      merged.push([b[0], b[1]]);
-    }
-  }
-  return merged.filter(([a, b]) => b - a + 1 >= 8);
-}
-
-async function ocrBands(canvas, worker, status) {
-  // 在原始（未放大）图上切行——表格线清晰，切得准；切完每行再放大识别
-  const bands = segmentRows(canvas);
-  if (!bands.length) return null;
-  const texts = [];
-  for (let i = 0; i < bands.length; i++) {
-    const [a, b] = bands[i];
-    const hh = b - a + 1;
-    const c = document.createElement('canvas');
-    c.width = canvas.width;
-    c.height = hh;
-    c.getContext('2d').drawImage(canvas, 0, a, canvas.width, hh, 0, 0, canvas.width, hh);
-    // 每行放大（小行 3 倍、大行 2 倍）再识别，小字号更准
-    const k = hh < 45 ? 3 : 2;
-    const up = document.createElement('canvas');
-    up.width = c.width * k;
-    up.height = Math.max(10, c.height * k);
-    up.getContext('2d').drawImage(c, 0, 0, up.width, up.height);
-    if (status) status.textContent = '识别中… ' + (i + 1) + '/' + bands.length + ' 行';
-    await worker.setParameters({ tessedit_pageseg_mode: '7' });
-    let text = (await worker.recognize(up)).data.text.trim();
-    if (!text) {
-      // 单行模式没出字，换"单字词"模式再试一次
-      await worker.setParameters({ tessedit_pageseg_mode: '8' });
-      text = (await worker.recognize(up)).data.text.trim();
-      await worker.setParameters({ tessedit_pageseg_mode: '7' });
-    }
-    if (text) texts.push(text);
-  }
-  return texts.join('\n');
-}
-
-/* 识别引擎：缓存复用 + 兼容两种 Worker 加载方式 */
-let ocrWorkerPromise = null;
-
-function getOcrWorker() {
-  if (!ocrWorkerPromise) {
-    ocrWorkerPromise = (async () => {
-      const opts = {
-        workerPath: 'worker.min.js',
-        corePath: '.',
-        langPath: '.',
-        gzip: true,
-        logger: p => {
-          if (p.status === 'recognizing text') {
-            const el = document.getElementById('imp-status');
-            if (el) el.textContent = '识别中… ' + Math.round(p.progress * 100) + '%';
-          }
-        }
-      };
-      try {
-        // 先用普通脚本方式启动 Worker（兼容性更好）
-        return await Tesseract.createWorker('chi_sim', 1, Object.assign({}, opts, { workerBlobURL: false }));
-      } catch (e) {
-        // 不行再用 blob 方式
-        return await Tesseract.createWorker('chi_sim', 1, Object.assign({}, opts, { workerBlobURL: true }));
-      }
-    })().catch(e => {
-      ocrWorkerPromise = null;
-      throw e;
+async function getPaddleOCR() {
+  if (!paddleOCRInst) {
+    const mod = await import('./paddle/paddleocr.js');
+    paddleOCRInst = await mod.PaddleOCR.create({
+      lang: 'ch',
+      ocrVersion: 'PP-OCRv5',
+      worker: false
     });
   }
-  return ocrWorkerPromise;
+  return paddleOCRInst;
 }
 
-async function runOcr(source, segmented) {
+async function runOcr(source) {
   const status = document.getElementById('imp-status');
   const stall = setTimeout(() => {
     status.textContent = '识别较慢… 若长时间没反应，请改用微信「提取文字」后粘贴';
     toast('识别较慢，若卡住可改用微信「提取文字」');
-  }, 30000);
+  }, 45000);
   try {
-    if (!window.Tesseract) {
-      status.textContent = '正在下载识别组件…';
-      toast('正在下载识别组件…');
-      try {
-        await loadScript('tesseract.min.js');
-      } catch (e) {
-        throw new Error('识别组件脚本下载失败');
-      }
-      if (!window.Tesseract) throw new Error('识别组件下载后未能初始化');
-    }
-    status.textContent = '正在启动识别引擎…（首次约10秒）';
-    const worker = await getOcrWorker();
-    let text;
-    if (segmented) {
-      // 名单列：按行切分、逐行识别（单行模式最准）
-      text = await ocrBands(source, worker, status);
-      if (text == null) {
-        await worker.setParameters({ tessedit_pageseg_mode: '6' });
-        const r = await worker.recognize(source);
-        text = r.data.text;
-      }
-    } else {
-      await worker.setParameters({ tessedit_pageseg_mode: '3' });
-      const r = await worker.recognize(source);
-      text = r.data.text;
-    }
+    status.textContent = '正在加载专业识别引擎（首次需下载模型，约15秒）…';
+    toast('正在加载专业识别引擎…');
+    const ocr = await getPaddleOCR();
+    status.textContent = '正在识别…';
+    const blob = await sourceToBlob(source);
+    const [result] = await ocr.predict(blob);
     clearTimeout(stall);
-    // 只提取姓名和班级，直接进确认列表
+    const items = ((result && result.items) || []).slice().sort((a, b) =>
+      ((a.poly && a.poly[0] && a.poly[0].y) || 0) - ((b.poly && b.poly[0] && b.poly[0].y) || 0));
+    const text = items.map(i => i.text).join('\n');
     const parsed = parseRoster(text);
     if (parsed.length) {
       importRows = parsed.map(r => ({ ...r, del: false, sel: false }));
@@ -1142,7 +1019,7 @@ async function runOcr(source, segmented) {
   } catch (e) {
     clearTimeout(stall);
     const detail = e && e.message ? e.message : String(e);
-    ocrWorkerPromise = null;
+    paddleOCRInst = null;
     status.innerHTML = '识别失败（' + detail + '）。可改用：<b>微信长按截图 → 提取文字 → 全选复制 → 粘贴到上方文本框</b>，再点「解析名单」';
     toast('识别失败：' + detail);
   }
