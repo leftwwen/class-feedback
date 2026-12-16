@@ -935,19 +935,8 @@ function ocrCrop() {
     c.height = Math.max(2, Math.round(cropSel.h * f));
     c.getContext('2d').drawImage(ocrImg,
       cropSel.x * f, cropSel.y * f, c.width, c.height, 0, 0, c.width, c.height);
-    // 小图放大 2 倍再识别，小字号更准
-    let src = c;
-    if (c.width < 800) {
-      const k = 2;
-      src = document.createElement('canvas');
-      src.width = c.width * k;
-      src.height = c.height * k;
-      const ctx2 = src.getContext('2d');
-      ctx2.imageSmoothingEnabled = true;
-      ctx2.drawImage(c, 0, 0, src.width, src.height);
-    }
     toast('开始识别选中区域…（首次需加载引擎，约10秒）');
-    runOcr(src, true);
+    runOcr(c, true);
   } catch (e) {
     toast('识别出错：' + (e && e.message ? e.message : e));
   }
@@ -978,7 +967,7 @@ function segmentRows(canvas) {
     let cnt = 0;
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      if (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] < 150) cnt++;
+      if (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] < 170) cnt++;
     }
     ink[y] = cnt;
   }
@@ -986,7 +975,7 @@ function segmentRows(canvas) {
   // 1) 表格模式：找几乎满宽的横线，横线之间就是一行名字（最可靠）
   const lineRows = [];
   for (let y = 0; y < h; y++) {
-    if (ink[y] > w * 0.8) lineRows.push(y);
+    if (ink[y] > w * 0.6) lineRows.push(y);
   }
   const lines = [];
   for (const y of lineRows) {
@@ -1026,6 +1015,7 @@ function segmentRows(canvas) {
 }
 
 async function ocrBands(canvas, worker, status) {
+  // 在原始（未放大）图上切行——表格线清晰，切得准；切完每行再放大识别
   const bands = segmentRows(canvas);
   if (!bands.length) return null;
   const texts = [];
@@ -1036,13 +1026,18 @@ async function ocrBands(canvas, worker, status) {
     c.width = canvas.width;
     c.height = hh;
     c.getContext('2d').drawImage(canvas, 0, a, canvas.width, hh, 0, 0, canvas.width, hh);
+    // 每行放大 2 倍再识别，小字号更准
+    const up = document.createElement('canvas');
+    up.width = c.width * 2;
+    up.height = Math.max(10, c.height * 2);
+    up.getContext('2d').drawImage(c, 0, 0, up.width, up.height);
     if (status) status.textContent = '识别中… ' + (i + 1) + '/' + bands.length + ' 行';
     await worker.setParameters({ tessedit_pageseg_mode: '7' });
-    let text = (await worker.recognize(c)).data.text.trim();
+    let text = (await worker.recognize(up)).data.text.trim();
     if (!text) {
       // 单行模式没出字，换"单字词"模式再试一次
       await worker.setParameters({ tessedit_pageseg_mode: '8' });
-      text = (await worker.recognize(c)).data.text.trim();
+      text = (await worker.recognize(up)).data.text.trim();
       await worker.setParameters({ tessedit_pageseg_mode: '7' });
     }
     if (text) texts.push(text);
