@@ -978,10 +978,31 @@ function segmentRows(canvas) {
     let cnt = 0;
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      if (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] < 140) cnt++;
+      if (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] < 150) cnt++;
     }
     ink[y] = cnt;
   }
+
+  // 1) 表格模式：找几乎满宽的横线，横线之间就是一行名字（最可靠）
+  const lineRows = [];
+  for (let y = 0; y < h; y++) {
+    if (ink[y] > w * 0.8) lineRows.push(y);
+  }
+  const lines = [];
+  for (const y of lineRows) {
+    if (lines.length && y - lines[lines.length - 1][1] <= 6) lines[lines.length - 1][1] = y;
+    else lines.push([y, y]);
+  }
+  if (lines.length >= 3) {
+    const rows = [];
+    for (let i = 0; i < lines.length - 1; i++) {
+      const a = lines[i][1] + 2, b = lines[i + 1][0] - 2;
+      if (b - a >= 8) rows.push([a, b]);
+    }
+    if (rows.length) return rows;
+  }
+
+  // 2) 无表格线：按墨迹分段（自由名单）
   const bands = [];
   let start = -1;
   for (let y = 0; y < h; y++) {
@@ -993,23 +1014,15 @@ function segmentRows(canvas) {
       start = -1;
     }
   }
-  // 合并距离近的片段（名字笔画间的空隙）
   const merged = [];
   for (const b of bands) {
-    if (merged.length && b[0] - merged[merged.length - 1][1] < 10) {
+    if (merged.length && b[0] - merged[merged.length - 1][1] < 6) {
       merged[merged.length - 1][1] = b[1];
     } else {
       merged.push([b[0], b[1]]);
     }
   }
-  // 丢掉纯表格横线（太薄）和整行实线（墨色占比过高）
-  return merged.filter(([a, b]) => {
-    const hh = b - a + 1;
-    if (hh < 8) return false;
-    let total = 0;
-    for (let y = a; y <= b; y++) total += ink[y];
-    return total <= hh * w * 0.92;
-  });
+  return merged.filter(([a, b]) => b - a + 1 >= 8);
 }
 
 async function ocrBands(canvas, worker, status) {
@@ -1025,8 +1038,14 @@ async function ocrBands(canvas, worker, status) {
     c.getContext('2d').drawImage(canvas, 0, a, canvas.width, hh, 0, 0, canvas.width, hh);
     if (status) status.textContent = '识别中… ' + (i + 1) + '/' + bands.length + ' 行';
     await worker.setParameters({ tessedit_pageseg_mode: '7' });
-    const { data: { text } } = await worker.recognize(c);
-    if (text.trim()) texts.push(text.trim());
+    let text = (await worker.recognize(c)).data.text.trim();
+    if (!text) {
+      // 单行模式没出字，换"单字词"模式再试一次
+      await worker.setParameters({ tessedit_pageseg_mode: '8' });
+      text = (await worker.recognize(c)).data.text.trim();
+      await worker.setParameters({ tessedit_pageseg_mode: '7' });
+    }
+    if (text) texts.push(text);
   }
   return texts.join('\n');
 }
