@@ -115,8 +115,11 @@
       <textarea id="class-homework" placeholder="布置的课后作业…"></textarea>
     </div>
 
-    <div class="label">学生姓名（可直接输入，或点选已有学生）</div>
-    <input type="text" id="student-input" list="student-names" placeholder="输入学生姓名">
+    <div class="label">学生姓名（可直接输入，或从名单里选）</div>
+    <div style="display:flex;gap:8px">
+      <input type="text" id="student-input" list="student-names" placeholder="输入学生姓名" style="flex:1">
+      <button class="btn btn-second" style="flex:none;width:100px;padding:11px 0" onclick="openStudentPicker()">选学生</button>
+    </div>
     <datalist id="student-names"></datalist>
 
     <div class="toggle-row">
@@ -156,6 +159,11 @@
       <button class="btn btn-second" onclick="editStudent(null)">＋ 添加学生</button>
     </div>
     <div class="hint">批量导入支持粘贴文字或截图识别，识别结果确认后才导入；单个学生点击可编辑</div>
+    <div class="btn-row" style="margin-top:4px">
+      <button class="btn btn-second" onclick="toggleSelectAllStudents()">全选/取消</button>
+      <button class="btn btn-danger" id="stu-del-sel-btn" onclick="deleteSelectedStudents()">删除选中(0)</button>
+      <button class="btn btn-danger" onclick="deleteAllStudents()">删除所有</button>
+    </div>
     <div id="student-list"></div>
   </section>
 
@@ -436,6 +444,26 @@ function findStudentByName(name) {
   return students.find(s => s.name === name) || null;
 }
 
+/* 学生选择弹窗（Safari 不弹 datalist，用显式按钮+列表） */
+function openStudentPicker() {
+  if (!students.length) return toast('还没有学生，请先到「学生」页添加或批量导入');
+  const listHtml = students.map((s, i) => {
+    const info = [s.className, s.subject].filter(Boolean).join(' · ');
+    return `<div class="list-item" data-i="${i}" style="margin:8px 0">
+      <div class="title">${esc(s.name)}</div>
+      ${info ? `<div class="sub">${esc(info)}</div>` : ''}
+    </div>`;
+  }).join('');
+  showModal(`<h3>选择学生</h3><div id="picker-list">${listHtml}</div>`);
+  document.querySelectorAll('#picker-list .list-item').forEach(el => {
+    el.addEventListener('click', () => {
+      const s = students[+el.dataset.i];
+      document.getElementById('student-input').value = s.name;
+      hideModal();
+    });
+  });
+}
+
 /* 按微信模板生成完整反馈 */
 function doGenerate() {
   const raw = document.getElementById('student-input').value.trim();
@@ -496,8 +524,12 @@ function doSave() {
 }
 
 /* ================= 学生管理 ================= */
+const selectedStudents = new Set();
+
 function renderStudents() {
   const wrap = document.getElementById('student-list');
+  selectedStudents.forEach(s => { if (!students.includes(s)) selectedStudents.delete(s); });
+  document.getElementById('stu-del-sel-btn').textContent = '删除选中(' + selectedStudents.size + ')';
   if (!students.length) {
     wrap.innerHTML = '<div class="empty">还没有学生，点上方按钮添加</div>';
     return;
@@ -506,12 +538,79 @@ function renderStudents() {
   students.forEach((s, i) => {
     const div = document.createElement('div');
     div.className = 'list-item';
-    const info = [s.className ? '班级：' + s.className : '', s.traits ? '特点：' + s.traits : '']
+    const info = [s.className ? '班级：' + s.className : '', s.subject ? '学科：' + s.subject : '', s.traits ? '特点：' + s.traits : '']
       .filter(Boolean).join(' · ') || '（暂无备注，点击可编辑）';
-    div.innerHTML = `<div class="title">${esc(s.name)}</div><div class="sub">${esc(info)}</div>`;
-    div.addEventListener('click', () => editStudent(i));
+    div.innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px">
+        <input type="checkbox" style="width:20px;height:20px;flex:none" ${selectedStudents.has(s) ? 'checked' : ''}>
+        <div style="flex:1">
+          <div class="title">${esc(s.name)}</div>
+          <div class="sub">${esc(info)}</div>
+        </div>
+      </div>`;
+    const cb = div.querySelector('input');
+    cb.addEventListener('click', e => {
+      e.stopPropagation();
+      if (cb.checked) selectedStudents.add(s);
+      else selectedStudents.delete(s);
+      document.getElementById('stu-del-sel-btn').textContent = '删除选中(' + selectedStudents.size + ')';
+    });
+    div.addEventListener('click', () => editStudent(students.indexOf(s)));
     wrap.appendChild(div);
   });
+}
+
+function toggleSelectAllStudents() {
+  if (!students.length) return;
+  if (selectedStudents.size >= students.length) {
+    selectedStudents.clear();
+  } else {
+    students.forEach(s => selectedStudents.add(s));
+  }
+  renderStudents();
+}
+
+function deleteSelectedStudents() {
+  if (!selectedStudents.size) return toast('还没勾选学生');
+  showModal(`
+    <h3>删除选中学生</h3>
+    <div style="font-size:15px;line-height:1.7">确定删除勾选的 ${selectedStudents.size} 名学生吗？</div>
+    <div class="btn-row">
+      <button class="btn btn-second" onclick="hideModal()">取消</button>
+      <button class="btn btn-danger" onclick="confirmDeleteSelectedStudents()">删除</button>
+    </div>
+  `);
+}
+
+function confirmDeleteSelectedStudents() {
+  const n = selectedStudents.size;
+  students = students.filter(s => !selectedStudents.has(s));
+  selectedStudents.clear();
+  save(KEY.students, students);
+  hideModal();
+  renderAll();
+  toast('已删除 ' + n + ' 人');
+}
+
+function deleteAllStudents() {
+  if (!students.length) return;
+  showModal(`
+    <h3>删除所有学生</h3>
+    <div style="font-size:15px;line-height:1.7">确定清空全部 ${students.length} 名学生吗？此操作不可恢复</div>
+    <div class="btn-row">
+      <button class="btn btn-second" onclick="hideModal()">取消</button>
+      <button class="btn btn-danger" onclick="confirmDeleteAllStudents()">清空</button>
+    </div>
+  `);
+}
+
+function confirmDeleteAllStudents() {
+  students = [];
+  selectedStudents.clear();
+  save(KEY.students, students);
+  hideModal();
+  renderAll();
+  toast('已清空学生名单');
 }
 
 /* ---------- 批量导入 ---------- */
@@ -526,8 +625,29 @@ function openImport() {
     </div>
     <input type="file" id="imp-file" accept="image/*" style="display:none">
     <div id="imp-status" class="hint"></div>
+    <div id="imp-crop-area" style="display:none">
+      <div class="cat">拖动框选要识别的部分：框外拖=新建框，框内拖=移动，拖边角=调大小</div>
+      <canvas id="imp-crop-canvas" style="width:100%;border-radius:10px;touch-action:none"></canvas>
+      <div class="btn-row">
+        <button class="btn btn-second" onclick="resetCrop()">↺ 重新框选</button>
+        <button class="btn btn-primary" onclick="ocrCrop()">识别选中区域</button>
+        <button class="btn btn-second" onclick="ocrWhole()">识别整图</button>
+      </div>
+    </div>
     <div id="imp-review" style="display:none">
-      <div class="cat">识别结果（姓名 / 班级可直接修改）</div>
+      <div class="cat">识别结果（勾选后可批量删除）</div>
+      <div class="btn-row" style="margin-top:4px">
+        <button class="btn btn-second" onclick="toggleSelectAll()">全选/取消</button>
+        <button class="btn btn-danger" id="imp-del-sel-btn" onclick="deleteSelected()">删除选中(0)</button>
+        <button class="btn btn-danger" onclick="deleteAllImport()">删除所有</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin:10px 0 2px;font-size:14px;color:#1F2937;font-weight:bold;text-align:center">
+        <span style="width:20px;flex:none"></span>
+        <span style="flex:1.2">姓名</span>
+        <span style="flex:1">班级</span>
+        <span style="flex:1">学科</span>
+        <span style="width:40px;flex:none"></span>
+      </div>
       <div id="imp-rows"></div>
       <button class="btn btn-primary btn-block" id="imp-confirm-btn" onclick="confirmImport()">确认导入</button>
     </div>
@@ -543,11 +663,17 @@ function parseRoster(text) {
   const seen = new Set();
   // 班级/年级信息（长的优先匹配）
   const classPat = /([一-九十]{1,3}年级\s*[A-Za-z0-9]{0,2}\s*班?)|(初[一二三]\s*[A-Za-z0-9]{0,2}\s*班?)|([A-Za-z]\d\s*[一-龥]{0,4}班)|(\d{1,2}\s*班)|([一二三四五六七八九十]\s*班)|(C\d\s*[一-龥]{0,6})|(小[一二三四五六]\s*班?)|([一-九十]{1,3}年级)/;
-  const blacklist = /^(名单表|名单如下|名单|通讯录|同学|学生们|学生|家长|老师|以下|等等|以上|序号|姓名|班级|年级|分组|备注|电话|联系方式|微信|群|交流群|学习群|统计|汇总|共\d*人?|和|与|及)$/;
+  const blacklist = /^(名单表|名单如下|名单|通讯录|同学|学生们|学生|家长|老师|以下|等等|以上|序号|姓名|班级|年级|分组|备注|电话|联系方式|微信|群|交流群|学习群|统计|汇总|共\d*人?|和|与|及|第[一二三四五六七八九十\d]+周|周次|打卡|签到|出勤|已签|未签|正常|缺勤|请假|迟到|早退|是|否|√|✓|✔|☑|语文|数学|英语|道法|历史|地理)$/;
   const lines = text.split(/[\n\r]+/);
   for (let line of lines) {
     line = line.trim();
     if (!line) continue;
+    // 整行标题（如"周莹莹 老师—12月课程进度表"）直接跳过，避免把老师名/表头导进去
+    if (/(老师|课程进度|进度表|课程表|计划|安排|月度|考勤|点名|花名册)/.test(line)) continue;
+    // 行内出现学科词则记下（如"初三 语文 名单"）
+    let subject = '';
+    const sm = line.match(/语文|数学|英语|道法|历史|地理/);
+    if (sm) subject = sm[0];
     let className = '';
     const cm = line.match(classPat);
     if (cm) className = cm[0].replace(/\s+/g, '');
@@ -557,12 +683,13 @@ function parseRoster(text) {
                .replace(/^[.。:：\-]+/, '').replace(/[.。:：\-]+$/, '').trim();
       if (!tok || blacklist.test(tok)) continue;
       let cleaned = tok.replace(classPat, '').replace(/名单表|名单如下|名单|通讯录/g, '').trim();
+      if (/[✓✔√☑☆★●○]/.test(tok)) continue;
       if (/^[一-龥·]{2,4}$/.test(cleaned)) tok = cleaned;
       else if (!/^[一-龥·]{2,4}$/.test(tok)) continue;
       if (classPat.test(tok) && tok.replace(classPat, '') === '') continue;
       if (!seen.has(tok)) {
         seen.add(tok);
-        out.push({ name: tok, className });
+        out.push({ name: tok, className, subject });
       }
     }
   }
@@ -574,7 +701,7 @@ let importRows = [];
 function parseAndShow() {
   const text = document.getElementById('imp-text').value;
   if (!text.trim()) return toast('请先粘贴名单文字或识别图片');
-  importRows = parseRoster(text).map(r => ({ ...r, del: false }));
+  importRows = parseRoster(text).map(r => ({ ...r, del: false, sel: false }));
   if (!importRows.length) {
     toast('没有识别出学生姓名，请检查文字');
     return;
@@ -592,26 +719,86 @@ function renderImportRows() {
     const exists = students.some(s => s.name === r.name);
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;gap:8px;align-items:center;margin:8px 0';
+    const grades = ['初一', '初二', '初三', '高一', '高二', '高三'];
+    if (r.className && !grades.includes(r.className)) grades.unshift(r.className);
+    const opts = `<option value="" ${r.className ? '' : 'selected'}>未选择</option>` +
+      grades.map(g => `<option value="${esc(g)}" ${r.className === g ? 'selected' : ''}>${esc(g)}</option>`).join('');
+    const subjects = ['语文', '数学', '英语', '道法', '历史', '地理'];
+    if (r.subject && !subjects.includes(r.subject)) subjects.unshift(r.subject);
+    const subOpts = `<option value="" ${r.subject ? '' : 'selected'}>学科</option>` +
+      subjects.map(s => `<option value="${esc(s)}" ${r.subject === s ? 'selected' : ''}>${esc(s)}</option>`).join('');
     row.innerHTML = `
+      <input type="checkbox" data-i="${i}" data-f="sel" style="width:20px;height:20px;flex:none" ${r.sel ? 'checked' : ''}>
       <input type="text" value="${esc(r.name)}" data-i="${i}" data-f="name" style="flex:1.2">
-      <input type="text" value="${esc(r.className)}" data-i="${i}" data-f="className" placeholder="班级" style="flex:1">
+      <select data-i="${i}" data-f="className" style="flex:1">${opts}</select>
+      <select data-i="${i}" data-f="subject" style="flex:1">${subOpts}</select>
       ${exists ? '<span style="font-size:11px;color:#D97706;white-space:nowrap">已存在</span>' : ''}
       <button class="btn btn-danger" style="flex:none;padding:8px 10px;font-size:12px" onclick="removeImportRow(${i})">删</button>
     `;
-    row.querySelectorAll('input').forEach(inp => {
+    row.querySelectorAll('input, select').forEach(inp => {
       inp.addEventListener('input', () => {
-        importRows[+inp.dataset.i][inp.dataset.f] = inp.value;
+        importRows[+inp.dataset.i][inp.dataset.f] =
+          inp.type === 'checkbox' ? inp.checked : inp.value;
+        if (inp.type === 'checkbox') updateDelSelBtn();
+      });
+      inp.addEventListener('change', () => {
+        importRows[+inp.dataset.i][inp.dataset.f] =
+          inp.type === 'checkbox' ? inp.checked : inp.value;
+        if (inp.type === 'checkbox') updateDelSelBtn();
       });
     });
     wrap.appendChild(row);
   });
   const count = importRows.filter(r => !r.del).length;
   document.getElementById('imp-confirm-btn').textContent = '确认导入 ' + count + ' 人';
+  updateDelSelBtn();
+}
+
+function updateDelSelBtn() {
+  const n = importRows.filter(r => r.sel && !r.del).length;
+  document.getElementById('imp-del-sel-btn').textContent = '删除选中(' + n + ')';
+}
+
+function toggleSelectAll() {
+  const allSel = importRows.filter(r => !r.del).every(r => r.sel);
+  importRows.forEach(r => { if (!r.del) r.sel = !allSel; });
+  renderImportRows();
+}
+
+function deleteSelected() {
+  importRows.forEach(r => { if (r.sel && !r.del) { r.del = true; r.sel = false; } });
+  renderImportRows();
+  if (!importRows.some(r => !r.del)) {
+    document.getElementById('imp-review').style.display = 'none';
+    document.getElementById('imp-status').textContent = '已清空，可重新解析或识别';
+  }
+}
+
+function deleteAllImport() {
+  showModal(`
+    <h3>删除所有</h3>
+    <div style="font-size:15px;line-height:1.7">确定清空全部识别结果吗？（重新点「解析名单」可恢复）</div>
+    <div class="btn-row">
+      <button class="btn btn-second" onclick="hideModal()">取消</button>
+      <button class="btn btn-danger" onclick="confirmDeleteAllImport()">清空</button>
+    </div>
+  `);
+}
+
+function confirmDeleteAllImport() {
+  importRows = [];
+  hideModal();
+  document.getElementById('imp-review').style.display = 'none';
+  document.getElementById('imp-status').textContent = '已清空，可重新解析或识别';
 }
 
 function removeImportRow(i) {
   importRows[i].del = true;
   renderImportRows();
+  if (!importRows.some(r => !r.del)) {
+    document.getElementById('imp-review').style.display = 'none';
+    document.getElementById('imp-status').textContent = '已清空，可重新解析或识别';
+  }
 }
 
 function confirmImport() {
@@ -621,7 +808,7 @@ function confirmImport() {
     const name = (r.name || '').trim();
     if (!name) return;
     if (students.some(s => s.name === name)) { skipped++; return; }
-    students.push({ name, className: (r.className || '').trim(), traits: '' });
+    students.push({ name, className: (r.className || '').trim(), subject: (r.subject || '').trim(), traits: '' });
     added++;
   });
   save(KEY.students, students);
@@ -630,11 +817,120 @@ function confirmImport() {
   toast('已导入 ' + added + ' 人' + (skipped ? '，跳过已存在 ' + skipped + ' 人' : ''));
 }
 
-/* 图片识别（离线 OCR，首次识别稍慢） */
+/* 图片识别：先框选姓名列，只识别框内文字（离线 OCR） */
+let ocrImg = null, cropSel = null, cropDrag = null;
+
 function handleImpFile(file) {
   const status = document.getElementById('imp-status');
-  status.textContent = '正在准备识别组件…';
-  startOcr(file, status).catch(() => {});
+  status.textContent = '图片加载中…';
+  const img = new Image();
+  img.onload = () => {
+    ocrImg = img;
+    document.getElementById('imp-crop-area').style.display = '';
+    setupCropCanvas();
+    status.textContent = '请在图上拖动框选要识别的区域，然后点「识别选中区域」';
+  };
+  img.onerror = () => { status.textContent = '图片读取失败，请换一张截图'; };
+  img.src = URL.createObjectURL(file);
+}
+
+function setupCropCanvas() {
+  const canvas = document.getElementById('imp-crop-canvas');
+  const wrapW = canvas.parentElement.clientWidth || 320;
+  const scale = wrapW / ocrImg.width;
+  canvas.width = wrapW;
+  canvas.height = Math.round(ocrImg.height * scale);
+  // 默认框：覆盖大部分画面，用户按需拖小
+  cropSel = { x: canvas.width * 0.05, y: canvas.height * 0.05, w: canvas.width * 0.90, h: canvas.height * 0.90 };
+  drawCrop();
+  canvas.onpointerdown = e => {
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) * canvas.width / r.width;
+    const y = (e.clientY - r.top) * canvas.height / r.height;
+    const s = cropSel, edge = 20;
+    const inX = x > s.x - edge && x < s.x + s.w + edge;
+    const inY = y > s.y - edge && y < s.y + s.h + edge;
+    if (inX && inY) {
+      // 框内：拖边角=改大小，拖中间=移动
+      let mask = 0;
+      if (Math.abs(x - s.x) < edge) mask |= 1;
+      else if (Math.abs(x - s.x - s.w) < edge) mask |= 2;
+      if (Math.abs(y - s.y) < edge) mask |= 4;
+      else if (Math.abs(y - s.y - s.h) < edge) mask |= 8;
+      cropDrag = { mode: 'adj', mask, ox: x - s.x, oy: y - s.y };
+    } else {
+      cropDrag = { mode: 'draw', sx: x, sy: y };
+    }
+    canvas.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+  canvas.onpointermove = e => {
+    if (!cropDrag) return;
+    const canvas = document.getElementById('imp-crop-canvas');
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) * canvas.width / r.width;
+    const y = (e.clientY - r.top) * canvas.height / r.height;
+    const s = cropSel;
+    if (cropDrag.mode === 'draw') {
+      cropSel = {
+        x: Math.min(cropDrag.sx, x), y: Math.min(cropDrag.sy, y),
+        w: Math.abs(x - cropDrag.sx), h: Math.abs(y - cropDrag.sy)
+      };
+    } else if (cropDrag.mask === 0) {
+      cropSel.x = Math.max(0, Math.min(canvas.width - s.w, x - cropDrag.ox));
+      cropSel.y = Math.max(0, Math.min(canvas.height - s.h, y - cropDrag.oy));
+    } else {
+      if (cropDrag.mask & 1) { s.w += s.x - x; s.x = x; }
+      if (cropDrag.mask & 2) { s.w = x - s.x; }
+      if (cropDrag.mask & 4) { s.h += s.y - y; s.y = y; }
+      if (cropDrag.mask & 8) { s.h = y - s.y; }
+      if (s.w < 12) { if (cropDrag.mask & 1) s.x -= 12 - s.w; s.w = 12; }
+      if (s.h < 12) { if (cropDrag.mask & 4) s.y -= 12 - s.h; s.h = 12; }
+    }
+    drawCrop();
+    e.preventDefault();
+  };
+  canvas.onpointerup = () => { cropDrag = null; };
+}
+
+function drawCrop() {
+  const canvas = document.getElementById('imp-crop-canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(ocrImg, 0, 0, canvas.width, canvas.height);
+  // 框外变暗
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  const s = cropSel;
+  ctx.fillRect(0, 0, canvas.width, s.y);
+  ctx.fillRect(0, s.y + s.h, canvas.width, canvas.height - s.y - s.h);
+  ctx.fillRect(0, s.y, s.x, s.h);
+  ctx.fillRect(s.x + s.w, s.y, canvas.width - s.x - s.w, s.h);
+  ctx.strokeStyle = '#2F6FED';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(s.x, s.y, s.w, s.h);
+}
+
+function resetCrop() {
+  if (!ocrImg) return;
+  const canvas = document.getElementById('imp-crop-canvas');
+  cropSel = { x: canvas.width * 0.05, y: canvas.height * 0.05, w: canvas.width * 0.90, h: canvas.height * 0.90 };
+  drawCrop();
+}
+
+function ocrCrop() {
+  if (!ocrImg || !cropSel) return;
+  const canvas = document.getElementById('imp-crop-canvas');
+  const f = ocrImg.width / canvas.width;
+  const c = document.createElement('canvas');
+  c.width = Math.max(2, Math.round(cropSel.w * f));
+  c.height = Math.max(2, Math.round(cropSel.h * f));
+  c.getContext('2d').drawImage(ocrImg,
+    cropSel.x * f, cropSel.y * f, c.width, c.height, 0, 0, c.width, c.height);
+  runOcr(c);
+}
+
+function ocrWhole() {
+  if (ocrImg) runOcr(ocrImg);
 }
 
 function loadScript(src) {
@@ -647,10 +943,14 @@ function loadScript(src) {
   });
 }
 
-async function startOcr(file, status) {
+async function runOcr(source) {
+  const status = document.getElementById('imp-status');
   try {
-    if (!window.Tesseract) await loadScript('tesseract.min.js');
-    status.textContent = '正在识别图片（首次较慢，请稍候）…';
+    if (!window.Tesseract) {
+      status.textContent = '正在加载识别组件（首次较慢）…';
+      await loadScript('tesseract.min.js');
+    }
+    status.textContent = '正在识别选中区域…';
     const worker = await Tesseract.createWorker('chi_sim', 1, {
       workerPath: 'worker.min.js',
       corePath: '.',
@@ -662,21 +962,23 @@ async function startOcr(file, status) {
         }
       }
     });
-    const { data: { text } } = await worker.recognize(file);
+    const { data: { text } } = await worker.recognize(source);
     await worker.terminate();
-    // 只提取姓名和班级，直接进确认列表，不把识别原文倒进文本框
+    // 只提取姓名和班级，直接进确认列表
     const parsed = parseRoster(text);
     if (parsed.length) {
-      importRows = parsed.map(r => ({ ...r, del: false }));
+      importRows = parsed.map(r => ({ ...r, del: false, sel: false }));
       renderImportRows();
       document.getElementById('imp-review').style.display = '';
-      status.textContent = '识别出 ' + importRows.length + ' 人（只保留姓名和班级，其余文字已忽略），请核对后确认导入';
+      status.textContent = '识别出 ' + importRows.length + ' 人（只保留姓名和班级），请核对后确认导入';
     } else {
       document.getElementById('imp-text').value = text.trim();
-      status.textContent = '未从图中识别出姓名，识别原文已放入文本框，可手动修改后点「解析名单」';
+      status.textContent = text.trim()
+        ? '识别到文字但没提取出姓名（共 ' + text.trim().length + ' 字），原文已放入文本框，可手动修改后点「解析名单」'
+        : '框内没有识别到任何文字：请把框拉大些包住文字，或点「识别整图」试试';
     }
   } catch (e) {
-    status.innerHTML = '图片识别组件未能加载。可改用：<b>微信里长按截图 → 提取文字 → 全选复制 → 粘贴到上方文本框</b>，再点「解析名单」';
+    status.innerHTML = '识别组件未能加载。可改用：<b>微信里长按截图 → 提取文字 → 全选复制 → 粘贴到上方文本框</b>，再点「解析名单」';
   }
 }
 
@@ -687,7 +989,12 @@ function editStudent(idx) {
     <div class="field-label">姓名（必填）</div>
     <input type="text" id="m-name" value="${esc(s.name)}" placeholder="学生姓名">
     <div class="field-label">班级</div>
-    <input type="text" id="m-class" value="${esc(s.className)}" placeholder="如：C3语文班">
+    <input type="text" id="m-class" value="${esc(s.className)}" placeholder="如：初三、C3语文班">
+    <div class="field-label">学科</div>
+    <select id="m-subject">
+      <option value="">未选择</option>
+      ${['语文', '数学', '英语', '道法', '历史', '地理'].map(g => `<option value="${g}" ${s.subject === g ? 'selected' : ''}>${g}</option>`).join('')}
+    </select>
     <div class="field-label">特点备注</div>
     <textarea id="m-traits" placeholder="如：文言基础弱，阅读需要多练">${esc(s.traits)}</textarea>
     <div class="btn-row">
@@ -704,6 +1011,7 @@ function saveStudent(idx) {
   const obj = {
     name,
     className: document.getElementById('m-class').value.trim(),
+    subject: document.getElementById('m-subject').value,
     traits: document.getElementById('m-traits').value.trim()
   };
   if (idx === null) students.push(obj);
