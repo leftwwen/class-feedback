@@ -838,8 +838,13 @@ function setupCropCanvas() {
   const canvas = document.getElementById('imp-crop-canvas');
   const wrapW = canvas.parentElement.clientWidth || 320;
   const scale = wrapW / ocrImg.width;
-  canvas.width = wrapW;
-  canvas.height = Math.round(ocrImg.height * scale);
+  const cssH = Math.round(ocrImg.height * scale);
+  // 按屏幕像素密度渲染，放大后也清晰
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.style.width = wrapW + 'px';
+  canvas.style.height = cssH + 'px';
+  canvas.width = Math.round(wrapW * dpr);
+  canvas.height = Math.round(cssH * dpr);
   // 默认框：覆盖大部分画面，用户按需拖小
   cropSel = { x: canvas.width * 0.05, y: canvas.height * 0.05, w: canvas.width * 0.90, h: canvas.height * 0.90 };
   drawCrop();
@@ -918,19 +923,26 @@ function resetCrop() {
 }
 
 function ocrCrop() {
-  if (!ocrImg || !cropSel) return;
-  const canvas = document.getElementById('imp-crop-canvas');
-  const f = ocrImg.width / canvas.width;
-  const c = document.createElement('canvas');
-  c.width = Math.max(2, Math.round(cropSel.w * f));
-  c.height = Math.max(2, Math.round(cropSel.h * f));
-  c.getContext('2d').drawImage(ocrImg,
-    cropSel.x * f, cropSel.y * f, c.width, c.height, 0, 0, c.width, c.height);
-  runOcr(c);
+  if (!ocrImg || !cropSel) return toast('请先点「识别图片」选图');
+  try {
+    const canvas = document.getElementById('imp-crop-canvas');
+    const f = ocrImg.width / canvas.width;
+    const c = document.createElement('canvas');
+    c.width = Math.max(2, Math.round(cropSel.w * f));
+    c.height = Math.max(2, Math.round(cropSel.h * f));
+    c.getContext('2d').drawImage(ocrImg,
+      cropSel.x * f, cropSel.y * f, c.width, c.height, 0, 0, c.width, c.height);
+    toast('开始识别选中区域…（首次需加载引擎，约10秒）');
+    runOcr(c);
+  } catch (e) {
+    toast('识别出错：' + (e && e.message ? e.message : e));
+  }
 }
 
 function ocrWhole() {
-  if (ocrImg) runOcr(ocrImg);
+  if (!ocrImg) return toast('请先点「识别图片」选图');
+  toast('开始识别整图…（首次需加载引擎，约10秒）');
+  runOcr(ocrImg);
 }
 
 function loadScript(src) {
@@ -945,12 +957,17 @@ function loadScript(src) {
 
 async function runOcr(source) {
   const status = document.getElementById('imp-status');
+  const stall = setTimeout(() => {
+    status.textContent = '识别较慢… 若长时间没反应，请改用微信「提取文字」后粘贴';
+    toast('识别较慢，若卡住可改用微信「提取文字」');
+  }, 30000);
   try {
     if (!window.Tesseract) {
       status.textContent = '正在加载识别组件（首次较慢）…';
+      toast('正在加载识别组件…');
       await loadScript('tesseract.min.js');
     }
-    status.textContent = '正在识别选中区域…';
+    status.textContent = '正在识别…';
     const worker = await Tesseract.createWorker('chi_sim', 1, {
       workerPath: 'worker.min.js',
       corePath: '.',
@@ -964,21 +981,28 @@ async function runOcr(source) {
     });
     const { data: { text } } = await worker.recognize(source);
     await worker.terminate();
+    clearTimeout(stall);
     // 只提取姓名和班级，直接进确认列表
     const parsed = parseRoster(text);
     if (parsed.length) {
       importRows = parsed.map(r => ({ ...r, del: false, sel: false }));
       renderImportRows();
       document.getElementById('imp-review').style.display = '';
-      status.textContent = '识别出 ' + importRows.length + ' 人（只保留姓名和班级），请核对后确认导入';
+      const msg = '识别出 ' + importRows.length + ' 人（只保留姓名和班级），请核对后确认导入';
+      status.textContent = msg;
+      toast(msg);
     } else {
       document.getElementById('imp-text').value = text.trim();
-      status.textContent = text.trim()
+      const msg = text.trim()
         ? '识别到文字但没提取出姓名（共 ' + text.trim().length + ' 字），原文已放入文本框，可手动修改后点「解析名单」'
         : '框内没有识别到任何文字：请把框拉大些包住文字，或点「识别整图」试试';
+      status.textContent = msg;
+      toast(msg);
     }
   } catch (e) {
+    clearTimeout(stall);
     status.innerHTML = '识别组件未能加载。可改用：<b>微信里长按截图 → 提取文字 → 全选复制 → 粘贴到上方文本框</b>，再点「解析名单」';
+    toast('识别组件未能加载，可改用微信「提取文字」');
   }
 }
 
