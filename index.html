@@ -977,7 +977,8 @@ async function getPaddleOCR() {
     paddleOCRInst = await mod.PaddleOCR.create({
       lang: 'ch',
       ocrVersion: 'PP-OCRv5',
-      worker: false
+      worker: false,
+      ortOptions: { backend: 'wasm' }   // 强制稳定推理，避开个别浏览器 WebGPU 的错误结果
     });
   }
   return paddleOCRInst;
@@ -1001,13 +1002,18 @@ async function runOcr(source) {
       ((a.poly && a.poly[0] && a.poly[0].y) || 0) - ((b.poly && b.poly[0] && b.poly[0].y) || 0));
     const text = items.map(i => i.text).join('\n');
     const parsed = parseRoster(text);
+    const blocks = items.length;
     if (parsed.length) {
       importRows = parsed.map(r => ({ ...r, del: false, sel: false }));
       renderImportRows();
       document.getElementById('imp-review').style.display = '';
-      const msg = '识别出 ' + importRows.length + ' 人（只保留姓名和班级），请核对后确认导入';
+      const msg = '识别出 ' + importRows.length + ' 人（检测到 ' + blocks + ' 个文本块），请核对后确认导入';
       status.textContent = msg;
       toast(msg);
+      if (parsed.length <= 2) {
+        document.getElementById('imp-text').value = text.trim();
+        status.textContent = msg + '｜识别原文已放入文本框，请发给开发排查';
+      }
     } else {
       document.getElementById('imp-text').value = text.trim();
       const msg = text.trim()
