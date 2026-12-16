@@ -79,6 +79,7 @@
   }
   #modal-mask.show { display: flex; }
   #modal {
+    touch-action: pan-y;
     background: #fff; width: 100%; max-width: 520px; border-radius: 16px 16px 0 0;
     padding: 20px 18px calc(20px + env(safe-area-inset-bottom)); max-height: 85vh; overflow-y: auto;
   }
@@ -635,13 +636,16 @@ function openImport() {
     <div id="imp-status" class="hint"></div>
     <div id="imp-crop-area" style="display:none">
       <div class="cat">拖动框选要识别的部分：框外拖=新建框，框内拖=移动，拖边角=调大小</div>
-      <canvas id="imp-crop-canvas" style="width:100%;border-radius:10px;touch-action:none"></canvas>
+      <div id="imp-canvas-wrap">
+        <canvas id="imp-crop-canvas" style="width:100%;border-radius:10px;touch-action:none"></canvas>
+      </div>
       <div class="btn-row">
         <button class="btn btn-second" onclick="resetCrop()">↺ 重新框选</button>
         <button class="btn btn-primary" onclick="ocrCrop()">识别选中区域</button>
         <button class="btn btn-second" onclick="ocrWhole()">识别整图</button>
       </div>
       <div id="imp-crop-status" class="hint" style="margin:6px 2px 0;min-height:18px"></div>
+      <div id="imp-crop-toggle" onclick="toggleCropImage()" style="text-align:center;color:#2F6FED;font-size:13px;padding:8px 0;cursor:pointer">⬆ 收起图片（方便滚动看结果）</div>
     </div>
     <div id="imp-review" style="display:none">
       <div class="cat">识别结果（勾选后可批量删除）</div>
@@ -1001,6 +1005,15 @@ function getPaddleOCR() {
   return paddleOCRPending;
 }
 
+function toggleCropImage() {
+  const wrap = document.getElementById('imp-canvas-wrap');
+  const t = document.getElementById('imp-crop-toggle');
+  if (!wrap || !t) return;
+  const hidden = wrap.style.display === 'none';
+  wrap.style.display = hidden ? '' : 'none';
+  t.textContent = hidden ? '⬆ 收起图片（方便滚动看结果）' : '⬇ 展开图片（重新框选）';
+}
+
 function setCropButtons(busy) {
   ['重新框选', '识别选中区域', '识别整图'].forEach(() => {});
   const area = document.getElementById('imp-crop-area');
@@ -1045,6 +1058,9 @@ async function runOcr(source, _retry) {
       const msg = '识别出 ' + importRows.length + ' 人（检测到 ' + blocks + ' 个文本块），请核对后确认导入';
       ocrStatus(msg);
       toast(msg);
+      // 识别成功后自动收起图片，方便滚动核对结果
+      const wrapEl = document.getElementById('imp-canvas-wrap');
+      if (wrapEl && wrapEl.style.display !== 'none') toggleCropImage();
       if (parsed.length <= 2) {
         document.getElementById('imp-text').value = text.trim();
         status.textContent = msg + '｜识别原文已放入文本框，请发给开发排查';
