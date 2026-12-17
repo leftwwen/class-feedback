@@ -106,9 +106,18 @@
       <div class="card-title">📋 本节课信息</div>
       <div class="hint" style="margin-top:2px">每节课填一次，所有学生通用，自动记住</div>
       <div class="label">课程时间</div>
-      <div class="row2">
-        <input type="text" id="class-date" placeholder="日期，如：12.12">
-        <input type="text" id="class-slot" placeholder="档位，如：三档">
+      <div class="row2" style="position:relative">
+        <input type="text" id="class-date" placeholder="日期，如：12.12" style="flex:1">
+        <input type="date" id="class-date-real" style="position:absolute;left:0;top:0;width:48%;height:100%;opacity:0">
+        <select id="class-slot" style="flex:1">
+          <option value="">档位，如：三档</option>
+          <option value="一档">一档</option>
+          <option value="二档">二档</option>
+          <option value="三档">三档</option>
+          <option value="四档">四档</option>
+          <option value="五档">五档</option>
+          <option value="六档">六档</option>
+        </select>
       </div>
       <div class="label">课堂内容（支持 {姓名}，全班相同）</div>
       <textarea id="class-content" placeholder="本节课讲了什么、要求什么…"></textarea>
@@ -343,6 +352,25 @@ function renderClassInfo() {
   document.getElementById('class-content').value = classinfo.content || '';
   document.getElementById('class-homework').value = classinfo.homework || '';
 }
+
+/* 点日期填空框 → 弹日历（保留原来的填空样式，也能手输） */
+(function () {
+  const real = document.getElementById('class-date-real');
+  const shown = document.getElementById('class-date');
+  function openCal() {
+    try { real.showPicker(); } catch (e) { /* 不支持则手输 */ }
+  }
+  shown.addEventListener('focus', openCal);
+  shown.addEventListener('click', openCal);
+  real.addEventListener('change', () => {
+    const v = real.value;
+    if (v && v.indexOf('-') > 0) {
+      const p = v.split('-');
+      shown.value = parseInt(p[1], 10) + '.' + parseInt(p[2], 10);
+      shown.dispatchEvent(new Event('input'));
+    }
+  });
+})();
 ['class-date', 'class-slot', 'class-content', 'class-homework'].forEach(id => {
   document.getElementById(id).addEventListener('input', () => {
     classinfo.date     = document.getElementById('class-date').value;
