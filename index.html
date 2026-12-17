@@ -119,10 +119,6 @@
           <option value="六档">六档</option>
         </select>
       </div>
-      <div class="label">课堂内容（支持 {姓名}，全班相同）</div>
-      <textarea id="class-content" placeholder="本节课讲了什么、要求什么…"></textarea>
-      <div class="label">课后作业（全班相同）</div>
-      <textarea id="class-homework" placeholder="布置的课后作业…"></textarea>
     </div>
 
     <div class="label">学生姓名（可直接输入，或从名单里选）</div>
@@ -132,26 +128,55 @@
     </div>
     <datalist id="student-names"></datalist>
 
-    <div class="toggle-row">
-      <button id="mode-quick" class="active">快速模式（勾选标签）</button>
-      <button id="mode-fine">精修模式（点选句子）</button>
+    <!-- 作业完成情况：快速/精修 -->
+    <div class="label" style="margin-top:16px">作业完成情况</div>
+    <div class="toggle-row" style="margin-top:4px">
+      <button id="hw-quick-btn" class="active" onclick="setSectionMode('hw','quick')">快速（勾选）</button>
+      <button id="hw-fine-btn" onclick="setSectionMode('hw','fine')">精修（点句）</button>
     </div>
-
-    <div class="card" id="quick-panel">
-      <div class="cat" style="margin-top:0">作业完成情况（勾选作业点评）</div>
+    <div class="card" id="hw-quick-panel">
+      <div class="hint" style="margin-top:0">勾选今天作业的表现</div>
       <div id="hw-tag-groups"></div>
-      <div class="cat">课堂表现（勾选表现标签）</div>
-      <div id="perf-tag-groups"></div>
+      <button class="btn btn-primary" style="margin-top:10px" onclick="generateSection('hw')">✂️ 生成作业点评（到对应位置）</button>
+    </div>
+    <div class="card" id="hw-fine-panel" style="display:none">
+      <div class="hint" style="margin-top:0">点击句子添加到反馈文本</div>
+      <select id="hw-phrase-group"></select>
+      <div id="hw-phrase-list" style="margin-top:10px"></div>
     </div>
 
-    <div class="card" id="fine-panel" style="display:none">
-      <div class="hint" style="margin-top:0">点击句子添加到反馈文本（可先把光标点到要插入的位置）</div>
-      <select id="phrase-group"></select>
-      <div id="phrase-list" style="margin-top:10px"></div>
+    <!-- 课堂内容：固定 -->
+    <div class="label" style="margin-top:16px">课堂内容（支持 {姓名}，全班相同）</div>
+    <textarea id="class-content" placeholder="本节课讲了什么、要求什么…"></textarea>
+
+    <!-- 课堂表现：快速/精修 -->
+    <div class="label" style="margin-top:16px">课堂表现</div>
+    <div class="toggle-row" style="margin-top:4px">
+      <button id="perf-quick-btn" class="active" onclick="setSectionMode('perf','quick')">快速（勾选）</button>
+      <button id="perf-fine-btn" onclick="setSectionMode('perf','fine')">精修（点句）</button>
     </div>
+    <div class="card" id="perf-quick-panel">
+      <div class="hint" style="margin-top:0">勾选今天的课堂表现</div>
+      <div id="perf-tag-groups"></div>
+      <button class="btn btn-primary" style="margin-top:10px" onclick="generateSection('perf')">✂️ 生成课堂表现（到对应位置）</button>
+    </div>
+    <div class="card" id="perf-fine-panel" style="display:none">
+      <div class="hint" style="margin-top:0">点击句子添加到反馈文本</div>
+      <select id="perf-phrase-group"></select>
+      <div id="perf-phrase-list" style="margin-top:10px"></div>
+    </div>
+
+    <!-- 课后作业：固定 -->
+    <div class="label" style="margin-top:16px">课后作业（全班相同）</div>
+    <textarea id="class-homework" placeholder="布置的课后作业…"></textarea>
 
     <div class="label">反馈内容（生成后可手动修改）</div>
     <textarea id="feedback" style="min-height:150px" placeholder="点「生成」后，完整的家长反馈会显示在这里…"></textarea>
+
+    <div class="btn-row" style="margin-top:6px">
+      <button class="btn btn-second" onclick="undoFeedback()">↩ 撤回上次操作</button>
+      <button class="btn btn-danger" onclick="clearFeedback()">🗑 删除所有</button>
+    </div>
 
     <div class="btn-row">
       <button class="btn btn-primary" onclick="doGenerate()">生成</button>
@@ -179,14 +204,24 @@
 
   <!-- ============ 素材库 ============ -->
   <section id="page-library" style="display:none">
-    <div class="page-title">选择分组</div>
-    <select id="lib-group"></select>
-    <div class="btn-row" style="margin:12px 0">
-      <button class="btn btn-primary" onclick="editSentence(null)">添加短句</button>
-      <button class="btn btn-second" onclick="editTag()">新建标签</button>
-      <button class="btn btn-danger" onclick="deleteCurrentTag()">删除该标签</button>
+    <div class="page-title">素材库</div>
+    <div class="hint" style="margin-top:0">标签名 = 快速模式的勾选项；标签下的句子 = 精修模式点选的内容</div>
+
+    <div class="label">分类</div>
+    <select id="lib-category"></select>
+
+    <div class="label">标签（快速模式的勾选项）</div>
+    <select id="lib-tag"></select>
+    <div class="btn-row">
+      <button class="btn btn-second" onclick="editCurrentTag()">编辑标签</button>
+      <button class="btn btn-second" onclick="addTag()">新建标签</button>
+      <button class="btn btn-danger" onclick="deleteCurrentTag()">删除标签</button>
     </div>
-    <div class="hint">点击短句可编辑。短句中可用 {姓名} 代替学生名字。<br>分类为「作业点评」的标签会生成到「作业完成情况」，其它标签生成到「课堂表现」。</div>
+
+    <div class="label">句子（精修模式点选的内容，可用 {姓名}）</div>
+    <div class="btn-row" style="margin-top:0">
+      <button class="btn btn-primary" onclick="editSentence(null)">＋ 添加短句</button>
+    </div>
     <div id="sentence-list"></div>
   </section>
 
@@ -293,6 +328,55 @@ function toast(msg) {
   t.style.display = 'block';
   clearTimeout(t._timer);
   t._timer = setTimeout(() => t.style.display = 'none', 1800);
+}
+
+/* ---------- 反馈文本：撤回引擎 ---------- */
+const fbUndo = { stack: [], prev: '', burst: false, timer: null };
+
+function bindFeedbackUndo() {
+  const ta = document.getElementById('feedback');
+  fbUndo.prev = ta.value;
+  ta.addEventListener('input', () => {
+    if (!fbUndo.burst) {
+      fbUndo.stack.push(fbUndo.prev);
+      if (fbUndo.stack.length > 60) fbUndo.stack.shift();
+      fbUndo.burst = true;
+    }
+    clearTimeout(fbUndo.timer);
+    fbUndo.timer = setTimeout(() => {
+      fbUndo.burst = false;
+      fbUndo.prev = ta.value;
+    }, 800);
+  });
+}
+
+/* 程序修改文本前调用：记录当前内容 */
+function pushUndo() {
+  const ta = document.getElementById('feedback');
+  if (fbUndo.stack[fbUndo.stack.length - 1] !== ta.value) {
+    fbUndo.stack.push(ta.value);
+    if (fbUndo.stack.length > 60) fbUndo.stack.shift();
+  }
+  fbUndo.prev = ta.value;
+}
+
+function undoFeedback() {
+  const ta = document.getElementById('feedback');
+  if (!fbUndo.stack.length) return toast('没有可撤回的操作');
+  const prev = fbUndo.stack.pop();
+  ta.value = prev;
+  fbUndo.prev = prev;
+  fbUndo.burst = false;
+  toast('已撤回上一步');
+}
+
+function clearFeedback() {
+  const ta = document.getElementById('feedback');
+  if (!ta.value) return toast('反馈内容已是空的');
+  pushUndo();
+  ta.value = '';
+  fbUndo.prev = '';
+  toast('已清空（点「撤回」可恢复）');
 }
 
 function showModal(html) {
@@ -404,12 +488,9 @@ function renderWrite() {
   });
   perfCats.forEach(cat => addTagGroup(perfWrap, cat));
 
-  // 精修模式分组
-  const sel = document.getElementById('phrase-group');
-  const old = sel.value;
-  sel.innerHTML = groupOptions();
-  if (old) sel.value = old;
-  renderPhraseList();
+  // 两个精修区：各自独立的句子浏览器
+  buildFineBrowser('hw-phrase-group', 'hw-phrase-list', phrases.tags.filter(t => t.category === '作业点评'), 'hw');
+  buildFineBrowser('perf-phrase-group', 'perf-phrase-list', phrases.tags.filter(t => t.category !== '作业点评'), 'perf');
 }
 
 function addTagGroup(wrap, cat) {
@@ -418,7 +499,8 @@ function addTagGroup(wrap, cat) {
     const row = document.createElement('label');
     row.className = 'check-item';
     row.innerHTML = `<input type="checkbox"> ${esc(tag.name)}`;
-    tagChecks.push({ el: row.querySelector('input'), tag });
+    const cb = row.querySelector('input');
+    tagChecks.push({ el: cb, tag });
     wrap.appendChild(row);
   });
 }
@@ -432,42 +514,46 @@ function groupOptions() {
   if (phrases.closings.length) html += `<option value="closing">结尾鼓励</option>`;
   return html;
 }
-
-function sentencesOf(groupVal) {
-  if (groupVal === 'opening') return phrases.openings;
-  if (groupVal === 'closing') return phrases.closings;
-  if (groupVal.startsWith('tag:')) return phrases.tags[+groupVal.slice(4)].sentences;
-  return [];
+/* 每节独立的 快速/精修 切换 */
+function setSectionMode(section, mode) {
+  document.getElementById(section + '-quick-btn').classList.toggle('active', mode === 'quick');
+  document.getElementById(section + '-fine-btn').classList.toggle('active', mode === 'fine');
+  document.getElementById(section + '-quick-panel').style.display = mode === 'quick' ? '' : 'none';
+  document.getElementById(section + '-fine-panel').style.display = mode === 'fine' ? '' : 'none';
 }
 
-function renderPhraseList() {
-  const sel = document.getElementById('phrase-group');
-  const list = document.getElementById('phrase-list');
-  const sents = sentencesOf(sel.value || '');
-  list.innerHTML = sents.length ? '' : '<div class="empty">这个分组还没有短句</div>';
-  sents.forEach(s => {
-    const div = document.createElement('div');
-    div.className = 'phrase-item';
-    div.textContent = s;
-    div.addEventListener('click', () => {
-      const ta = document.getElementById('feedback');
-      const pos = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
-      ta.value = ta.value.slice(0, pos) + s + ta.value.slice(pos);
-      ta.focus();
+/* 精修区：选标签 → 点句子 → 插入反馈文本 */
+function buildFineBrowser(selectId, listId, tags, section) {
+  const sel = document.getElementById(selectId);
+  const list = document.getElementById(listId);
+  if (!tags.length) {
+    sel.innerHTML = '<option>（素材库没有这类标签）</option>';
+    list.innerHTML = '';
+    return;
+  }
+  sel.innerHTML = tags.map((t, i) => `<option value="${i}">【${esc(t.category)}】${esc(t.name)}</option>`).join('');
+  const render = () => {
+    const t = tags[+sel.value || 0];
+    list.innerHTML = '';
+    if (!t || !t.sentences || !t.sentences.length) {
+      list.innerHTML = '<div class="empty">这个标签还没有短句</div>';
+      return;
+    }
+    t.sentences.forEach(sn => {
+      const div = document.createElement('div');
+      div.className = 'phrase-item';
+      div.textContent = sn;
+      div.addEventListener('click', () => {
+        appendIntoSection(section, sn);
+        toast('已插入到对应位置');
+      });
+      list.appendChild(div);
     });
-    list.appendChild(div);
-  });
+  };
+  sel.onchange = render;
+  render();
 }
-document.getElementById('phrase-group').addEventListener('change', renderPhraseList);
 
-document.getElementById('mode-quick').addEventListener('click', () => setMode('quick'));
-document.getElementById('mode-fine').addEventListener('click', () => setMode('fine'));
-function setMode(m) {
-  document.getElementById('mode-quick').classList.toggle('active', m === 'quick');
-  document.getElementById('mode-fine').classList.toggle('active', m === 'fine');
-  document.getElementById('quick-panel').style.display = m === 'quick' ? '' : 'none';
-  document.getElementById('fine-panel').style.display = m === 'fine' ? '' : 'none';
-}
 
 function findStudentByName(name) {
   return students.find(s => s.name === name) || null;
@@ -494,7 +580,77 @@ function openStudentPicker() {
 }
 
 /* 按微信模板生成完整反馈 */
+/* ---------- 分节生成：写到反馈文本的对应位置 ---------- */
+const SEC_HW = ['作业完成情况：', '课堂状态：'];
+const SEC_PERF = ['课堂状态：', '课后作业：'];
+
+function currentGenName() {
+  const raw = document.getElementById('student-input').value.trim();
+  return raw || '这位同学';
+}
+
+function ensureSkeleton() {
+  const ta = document.getElementById('feedback');
+  if (ta.value.indexOf('作业完成情况：') < 0 || ta.value.indexOf('课堂状态：') < 0 || ta.value.indexOf('课后作业：') < 0) {
+    generateFeedback(false);
+  }
+}
+
+function replaceSectionBlock(header, nextHeader, newInner) {
+  const ta = document.getElementById('feedback');
+  const text = ta.value;
+  const hs = text.indexOf(header);
+  if (hs < 0) return false;
+  const start = hs + header.length;
+  const end = nextHeader ? text.indexOf(nextHeader, start) : text.length;
+  if (end < 0) return false;
+  ta.value = text.slice(0, start) + '\n' + (newInner || ' ') + '\n\n' + text.slice(end);
+  fbUndo.prev = ta.value;
+  return true;
+}
+
+function generateSection(section) {
+  const name = currentGenName();
+  const fill = tpl => String(tpl || '').replace(/\{姓名}/g, name);
+  const rand = arr => arr[Math.floor(Math.random() * arr.length)];
+  ensureSkeleton();
+  const picked = tagChecks
+    .filter(c => c.el.checked && (section === 'hw' ? c.tag.category === '作业点评' : c.tag.category !== '作业点评'))
+    .map(c => c.tag);
+  const lines = picked.map(t => t.sentences.length ? fill(rand(t.sentences)) : '').filter(Boolean).join('');
+  pushUndo();
+  if (section === 'hw') {
+    replaceSectionBlock(SEC_HW[0], SEC_HW[1], lines || ' ');
+    toast('作业点评已生成到对应位置');
+  } else {
+    const content = fill(document.getElementById('class-content').value.trim());
+    const inner = content + (lines ? '\n' + lines : '');
+    replaceSectionBlock(SEC_PERF[0], SEC_PERF[1], inner || ' ');
+    toast('课堂表现已生成到对应位置');
+  }
+}
+
+function appendIntoSection(section, sentence) {
+  ensureSkeleton();
+  const pair = section === 'hw' ? SEC_HW : SEC_PERF;
+  const ta = document.getElementById('feedback');
+  const text = ta.value;
+  const hs = text.indexOf(pair[0]);
+  if (hs < 0) return;
+  const start = hs + pair[0].length;
+  let end = text.indexOf(pair[1], start);
+  if (end < 0) end = text.length;
+  let core = text.slice(start, end).replace(/^\n+/, '').replace(/\s+$/, '');
+  pushUndo();
+  ta.value = text.slice(0, start) + '\n' + core + sentence + '\n\n' + text.slice(end);
+  fbUndo.prev = ta.value;
+}
+
 function doGenerate() {
+  generateFeedback(true);
+}
+
+function generateFeedback(withToast) {
   const raw = document.getElementById('student-input').value.trim();
   const name = raw || '这位同学';
   const student = findStudentByName(raw);
@@ -522,7 +678,10 @@ function doGenerate() {
   text += `课后作业：\n${homework}`;
   if (student && student.traits) text += `\n\n（老师备注：${student.traits}）`;
 
+  pushUndo();
   document.getElementById('feedback').value = text;
+  fbUndo.prev = text;
+  lastAutoText = text;
 
   const missing = [];
   if (!date && !slot) missing.push('课程时间');
@@ -530,7 +689,7 @@ function doGenerate() {
   if (!homework) missing.push('课后作业');
   if (!hwPicked.length) missing.push('作业点评勾选');
   if (!perfPicked.length) missing.push('课堂表现勾选');
-  if (missing.length) toast('已生成，注意补充：' + missing.join('、'));
+  if (missing.length && withToast) toast('已生成，注意补充：' + missing.join('、'));
 }
 
 function doCopy() {
@@ -1184,21 +1343,54 @@ function confirmDeleteStudent(idx) {
   toast('已删除');
 }
 
-/* ================= 素材库 ================= */
+/* ================= 素材库（分类 → 标签 → 句子） ================= */
+let libCat = '';
+let libTagIdx = 0;
+
+function libCategories() {
+  const cats = [];
+  ['作业点评', '课堂表现'].forEach(c => cats.push(c));
+  phrases.tags.forEach(t => { if (!cats.includes(t.category)) cats.push(t.category); });
+  return cats;
+}
+
+function libTagsOf() {
+  return phrases.tags.filter(t => t.category === libCat);
+}
+
+function currentTag() {
+  return libTagsOf()[libTagIdx] || null;
+}
+
 function renderLibrary() {
-  const sel = document.getElementById('lib-group');
-  const old = sel.value;
-  sel.innerHTML = groupOptions();
-  if (old) sel.value = old;
+  const catSel = document.getElementById('lib-category');
+  const cats = libCategories();
+  if (!cats.includes(libCat)) libCat = cats[0];
+  catSel.innerHTML = cats.map(c => `<option value="${esc(c)}" ${c === libCat ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  catSel.onchange = () => { libCat = catSel.value; libTagIdx = 0; renderLibrary(); };
+
+  const tagSel = document.getElementById('lib-tag');
+  const tags = libTagsOf();
+  if (libTagIdx >= tags.length) libTagIdx = 0;
+  if (!tags.length) {
+    tagSel.innerHTML = '<option value="-1">（该分类还没有标签）</option>';
+    renderSentenceList();
+    return;
+  }
+  tagSel.innerHTML = tags.map((t, i) => `<option value="${i}" ${i === libTagIdx ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+  tagSel.onchange = () => { libTagIdx = +tagSel.value; renderSentenceList(); };
   renderSentenceList();
 }
 
 function renderSentenceList() {
-  const sel = document.getElementById('lib-group');
   const wrap = document.getElementById('sentence-list');
-  const sents = sentencesOf(sel.value || '');
-  wrap.innerHTML = sents.length ? '' : '<div class="empty">这个分组还没有短句，点「添加短句」</div>';
-  sents.forEach((s, i) => {
+  const t = currentTag();
+  if (!t) {
+    wrap.innerHTML = '<div class="empty">先「新建标签」，再给标签添加短句</div>';
+    return;
+  }
+  wrap.innerHTML = t.sentences.length ? '' : '<div class="empty">还没有短句，点「添加短句」</div>';
+  t.sentences.forEach((s, i) => {
     const div = document.createElement('div');
     div.className = 'phrase-item';
     div.textContent = s;
@@ -1206,12 +1398,77 @@ function renderSentenceList() {
     wrap.appendChild(div);
   });
 }
-document.getElementById('lib-group').addEventListener('change', renderSentenceList);
 
+/* 标签：新建（归入当前分类）/ 编辑（改名） */
+function tagDialog(existing) {
+  showModal(`
+    <h3>${existing ? '编辑标签' : '新建标签（归入「' + esc(libCat) + '」）'}</h3>
+    <div class="field-label">标签名（快速模式显示的勾选项）</div>
+    <input type="text" id="m-tagname" value="${existing ? esc(existing.name) : ''}" placeholder="如：答题规范">
+    <div class="btn-row">
+      <button class="btn btn-second" onclick="hideModal()">取消</button>
+      <button class="btn btn-primary" onclick="saveTag(${existing ? 'true' : 'false'})">保存</button>
+    </div>
+  `);
+}
+
+function editCurrentTag() {
+  const t = currentTag();
+  if (!t) return toast('当前分类还没有标签，请先新建');
+  tagDialog(t);
+}
+
+function addTag() {
+  tagDialog(null);
+}
+
+function saveTag(isEdit) {
+  const name = document.getElementById('m-tagname').value.trim();
+  if (!name) return toast('标签名不能为空');
+  if (isEdit) {
+    const t = currentTag();
+    if (!t) return;
+    t.name = name;
+  } else {
+    phrases.tags.push({ name, category: libCat, sentences: [] });
+  }
+  save(KEY.phrases, phrases);
+  hideModal();
+  const idx = libTagsOf().findIndex(t => t.name === name);
+  libTagIdx = idx < 0 ? 0 : idx;
+  renderAll();
+  toast('已保存');
+}
+
+function deleteCurrentTag() {
+  const t = currentTag();
+  if (!t) return toast('当前分类没有可删除的标签');
+  showModal(`
+    <h3>删除标签</h3>
+    <div style="font-size:15px;line-height:1.7">确定删除标签「${esc(t.name)}」及其所有短句吗？</div>
+    <div class="btn-row">
+      <button class="btn btn-second" onclick="hideModal()">取消</button>
+      <button class="btn btn-danger" onclick="confirmDeleteCurrentTag()">删除</button>
+    </div>
+  `);
+}
+
+function confirmDeleteCurrentTag() {
+  const t = currentTag();
+  if (!t) return;
+  phrases.tags = phrases.tags.filter(x => x !== t);
+  save(KEY.phrases, phrases);
+  hideModal();
+  libTagIdx = 0;
+  renderAll();
+  toast('已删除');
+}
+
+/* 句子：添加 / 编辑 / 删除 */
 function editSentence(idx) {
-  const sel = document.getElementById('lib-group');
-  const sents = sentencesOf(sel.value || '');
-  const text = idx === null ? '' : sents[idx];
+  const t = currentTag();
+  if (!t) return toast('请先新建标签');
+  const text = idx === null ? '' : t.sentences[idx];
   showModal(`
     <h3>${idx === null ? '添加短句' : '编辑短句'}</h3>
     <textarea id="m-sentence" placeholder="短句内容，可用 {姓名} 代替学生名字">${esc(text)}</textarea>
@@ -1224,73 +1481,27 @@ function editSentence(idx) {
 }
 
 function saveSentence(idx) {
+  const t = currentTag();
+  if (!t) return;
   const txt = document.getElementById('m-sentence').value.trim();
   if (!txt) return toast('内容不能为空');
-  const sents = sentencesOf(document.getElementById('lib-group').value || '');
-  if (idx === null) sents.push(txt);
-  else sents[idx] = txt;
+  if (idx === null) t.sentences.push(txt);
+  else t.sentences[idx] = txt;
   save(KEY.phrases, phrases);
   hideModal();
   renderSentenceList();
+  renderWrite();
   toast('已保存');
 }
 
 function deleteSentence(idx) {
-  const sents = sentencesOf(document.getElementById('lib-group').value || '');
-  sents.splice(idx, 1);
+  const t = currentTag();
+  if (!t) return;
+  t.sentences.splice(idx, 1);
   save(KEY.phrases, phrases);
   hideModal();
   renderSentenceList();
-  toast('已删除');
-}
-
-function editTag() {
-  showModal(`
-    <h3>新建标签</h3>
-    <div class="field-label">标签名</div>
-    <input type="text" id="m-tagname" placeholder="如：答题规范">
-    <div class="field-label">分类</div>
-    <input type="text" id="m-tagcat" placeholder="作业点评 或 课堂表现（可留空）">
-    <div class="btn-row">
-      <button class="btn btn-second" onclick="hideModal()">取消</button>
-      <button class="btn btn-primary" onclick="saveTag()">创建</button>
-    </div>
-  `);
-}
-
-function saveTag() {
-  const name = document.getElementById('m-tagname').value.trim();
-  if (!name) return toast('标签名不能为空');
-  const cat = document.getElementById('m-tagcat').value.trim() || '课堂表现';
-  phrases.tags.push({ name, category: cat, sentences: [] });
-  save(KEY.phrases, phrases);
-  hideModal();
-  renderAll();
-  const idx = phrases.tags.length - 1;
-  document.getElementById('lib-group').value = 'tag:' + idx;
-  renderSentenceList();
-  toast('标签已创建，去添加短句吧');
-}
-
-function deleteCurrentTag() {
-  const val = document.getElementById('lib-group').value || '';
-  if (!val.startsWith('tag:')) return toast('请先在上方选择一个标签分组');
-  const idx = +val.slice(4);
-  const tag = phrases.tags[idx];
-  showModal(`
-    <h3>删除标签</h3>
-    <div style="font-size:15px;line-height:1.7">确定删除标签「${esc(tag.name)}」及其所有短句吗？</div>
-    <div class="btn-row">
-      <button class="btn btn-second" onclick="hideModal()">取消</button>
-      <button class="btn btn-danger" onclick="confirmDeleteTag(${idx})">删除</button>
-    </div>
-  `);
-}
-function confirmDeleteTag(idx) {
-  phrases.tags.splice(idx, 1);
-  save(KEY.phrases, phrases);
-  hideModal();
-  renderAll();
+  renderWrite();
   toast('已删除');
 }
 
@@ -1370,6 +1581,7 @@ function renderAll() {
   renderHistory();
 }
 renderAll();
+bindFeedbackUndo();
 // 用过识别功能的用户，启动后自动预热引擎
 setTimeout(() => {
   try { if (localStorage.getItem('fb_ocr_used')) prewarmOCR(); } catch (e) {}
