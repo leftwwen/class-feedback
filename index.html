@@ -34,6 +34,7 @@
   nav button.active { color: #2F6FED; font-weight: bold; }
   .card { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
   .card-title { font-size: 15px; font-weight: bold; margin-bottom: 4px; }
+  .sec-title { font-size: 15px; font-weight: bold; color: #1F2937; margin: 16px 0 6px; }
   .label { font-size: 13px; color: #6B7280; margin: 10px 0 6px; }
   .cat { font-size: 13px; font-weight: bold; color: #6B7280; margin: 12px 0 4px; }
   .row2 { display: flex; gap: 10px; }
@@ -46,7 +47,7 @@
   textarea { min-height: 84px; resize: vertical; line-height: 1.6; }
   .toggle-row { display: flex; gap: 10px; margin: 12px 0; }
   .toggle-row button {
-    flex: 1; padding: 11px 0; border-radius: 10px; font-size: 13px;
+    flex: 1; padding: 11px 0; border-radius: 10px; font-size: 13px; min-height: 42px;
     border: 1px solid #E5E7EB; background: #fff; color: #1F2937; cursor: pointer;
   }
   .toggle-row button.active { background: #2F6FED; color: #fff; border-color: #2F6FED; font-weight: bold; }
@@ -129,7 +130,7 @@
     <datalist id="student-names"></datalist>
 
     <!-- 作业完成情况：快速/精修 -->
-    <div class="label" style="margin-top:16px">作业完成情况</div>
+    <div class="sec-title">作业完成情况</div>
     <div class="toggle-row" style="margin-top:4px">
       <button id="hw-quick-btn" class="active" onclick="setSectionMode('hw','quick')">快速（勾选）</button>
       <button id="hw-fine-btn" onclick="setSectionMode('hw','fine')">精修（点句）</button>
@@ -137,7 +138,7 @@
     <div class="card" id="hw-quick-panel">
       <div class="hint" style="margin-top:0">勾选今天作业的表现</div>
       <div id="hw-tag-groups"></div>
-      <button class="btn btn-primary" style="margin-top:10px" onclick="generateSection('hw')">✂️ 生成作业点评（到对应位置）</button>
+      <button class="btn btn-primary btn-block" style="margin:10px 0 2px" onclick="generateSection('hw')">✂️ 生成作业点评（到对应位置）</button>
     </div>
     <div class="card" id="hw-fine-panel" style="display:none">
       <div class="hint" style="margin-top:0">点击句子添加到反馈文本</div>
@@ -150,7 +151,7 @@
     <textarea id="class-content" placeholder="本节课讲了什么、要求什么…"></textarea>
 
     <!-- 课堂表现：快速/精修 -->
-    <div class="label" style="margin-top:16px">课堂表现</div>
+    <div class="sec-title">课堂表现</div>
     <div class="toggle-row" style="margin-top:4px">
       <button id="perf-quick-btn" class="active" onclick="setSectionMode('perf','quick')">快速（勾选）</button>
       <button id="perf-fine-btn" onclick="setSectionMode('perf','fine')">精修（点句）</button>
@@ -158,7 +159,7 @@
     <div class="card" id="perf-quick-panel">
       <div class="hint" style="margin-top:0">勾选今天的课堂表现</div>
       <div id="perf-tag-groups"></div>
-      <button class="btn btn-primary" style="margin-top:10px" onclick="generateSection('perf')">✂️ 生成课堂表现（到对应位置）</button>
+      <button class="btn btn-primary btn-block" style="margin:10px 0 2px" onclick="generateSection('perf')">✂️ 生成课堂表现（到对应位置）</button>
     </div>
     <div class="card" id="perf-fine-panel" style="display:none">
       <div class="hint" style="margin-top:0">点击句子添加到反馈文本</div>
